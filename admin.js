@@ -70,7 +70,7 @@ async function checkAdmin() {
       return;
     }
 
-    $("adminEmail").textContent = session.user.email || "Admin account";
+    $("adminEmail").textContent = session.user.phone || session.user.email || "Admin account";
     msg("loginMessage", "");
     showDashboard(true);
     await refresh();
@@ -160,45 +160,126 @@ async function loadOrders() {
   `).join("") || "<p class='muted'>No customer orders yet.</p>";
 }
 
-// PASSWORDLESS LOGIN: send a one-time sign-in link to the entered email.
-// The account must already exist and must have role='admin' in public.profiles.
-$("loginForm").addEventListener("submit", async event => {
-  event.preventDefault();
+// PHONE OTP LOGIN. Existing Supabase Auth phone users only.
+let pendingPhone = "";
+let resendTimer = null;
+let resendSeconds = 0;
 
+function normalizePhone(value) {
+  return value.replace(/[\s()-]/g, "");
+}
+
+function startResendCooldown(seconds = 60) {
+  clearInterval(resendTimer);
+  resendSeconds = seconds;
+  $("resendOtpButton").disabled = true;
+  $("resendOtpButton").textContent = `Resend code (${resendSeconds}s)`;
+  resendTimer = setInterval(() => {
+    resendSeconds -= 1;
+    if (resendSeconds <= 0) {
+      clearInterval(resendTimer);
+      $("resendOtpButton").disabled = false;
+      $("resendOtpButton").textContent = "Resend SMS code";
+    } else {
+      $("resendOtpButton").textContent = `Resend code (${resendSeconds}s)`;
+    }
+  }, 1000);
+}
+
+async function sendPhoneOtp() {
   if (!supabase) {
     msg("loginMessage", "Supabase is not configured. Check config.js.");
     return;
   }
 
-  const email = $("email").value.trim().toLowerCase();
-  if (!email) {
-    msg("loginMessage", "Enter your email address.");
+  const phone = normalizePhone($("phone").value.trim());
+  if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
+    msg("loginMessage", "Enter a valid number with country code, e.g. +919876543210.");
     return;
   }
 
-  $("loginButton").disabled = true;
-  msg("loginMessage", "Sending secure sign-in link...");
+  pendingPhone = phone;
+  $("sendOtpButton").disabled = true;
+  msg("loginMessage", "Sending SMS code...");
 
   try {
     const { error } = await supabase.auth.signInWithOtp({
-      email,
-      options: {
-        // Supabase must allow this exact site URL under Authentication > URL Configuration.
-        emailRedirectTo: window.location.href.split("#")[0],
-        shouldCreateUser: false
-      }
+      phone,
+      options: { shouldCreateUser: false }
     });
-
     if (error) {
       msg("loginMessage", error.message);
       return;
     }
-
-    msg("loginMessage", "If this email has an existing account, a secure sign-in link has been sent. Check your inbox and spam folder.");
+    $("phoneLoginForm").hidden = true;
+    $("verifyOtpForm").hidden = false;
+    msg("loginMessage", "SMS code sent. Check your phone and enter the code.");
+    startResendCooldown(60);
   } catch (error) {
-    msg("loginMessage", error.message || "Could not send sign-in link. Please try again.");
+    msg("loginMessage", error.message || "Could not send SMS code.");
   } finally {
-    $("loginButton").disabled = false;
+    $("sendOtpButton").disabled = false;
+  }
+}
+
+$("phoneLoginForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  await sendPhoneOtp();
+});
+
+$("verifyOtpForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!supabase || !pendingPhone) {
+    msg("loginMessage", "Request an SMS code first.");
+    return;
+  }
+
+  const token = $("otp").value.trim();
+  if (!/^\d{6,10}$/.test(token)) {
+    msg("loginMessage", "Enter the verification code from your SMS.");
+    return;
+  }
+
+  $("verifyOtpButton").disabled = true;
+  msg("loginMessage", "Verifying code...");
+  try {
+    const { data, error } = await supabase.auth.verifyOtp({
+      phone: pendingPhone,
+      token,
+      type: "sms"
+    });
+    if (error) {
+      msg("loginMessage", error.message);
+      return;
+    }
+    session = data.session;
+    await checkAdmin();
+  } catch (error) {
+    msg("loginMessage", error.message || "Could not verify SMS code.");
+  } finally {
+    $("verifyOtpButton").disabled = false;
+  }
+});
+
+$("resendOtpButton").addEventListener("click", async () => {
+  if (!pendingPhone || resendSeconds > 0) return;
+  $("resendOtpButton").disabled = true;
+  msg("loginMessage", "Sending another SMS code...");
+  try {
+    const { error } = await supabase.auth.signInWithOtp({
+      phone: pendingPhone,
+      options: { shouldCreateUser: false }
+    });
+    if (error) {
+      msg("loginMessage", error.message);
+      $("resendOtpButton").disabled = false;
+      return;
+    }
+    msg("loginMessage", "A new SMS code has been sent.");
+    startResendCooldown(60);
+  } catch (error) {
+    msg("loginMessage", error.message || "Could not resend SMS code.");
+    $("resendOtpButton").disabled = false;
   }
 });
 

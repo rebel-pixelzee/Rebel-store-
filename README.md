@@ -67,3 +67,23 @@ The admin page uses Supabase email magic links (no password field). In Supabase 
 
 ## Admin UUID preconfigured
 The SQL file includes `901250ba-5b82-4827-92ba-cddcbf45c8c0` as the admin Auth user UUID. This only grants access if it exactly matches an existing user in this Supabase project's Authentication → Users list. If it does not, create the intended Auth user and replace the UUID in `supabase.sql` with its actual User UID.
+
+
+## Admin login by mobile number (SMS OTP)
+The admin login screen uses a phone number and one-time SMS code.
+
+Required Supabase setup before it works:
+1. Supabase Dashboard → Authentication → Providers → Phone: enable Phone authentication.
+2. Configure an SMS provider (such as Twilio or another provider supported in your Supabase dashboard). This is separate from the email rate limit.
+3. In Authentication → Users, make sure the admin user exists with the verified phone number in E.164 format (India example: `+919876543210`).
+4. The phone user's Auth User UID must have `role = 'admin'` in `public.profiles`. If phone authentication creates a different user UID, grant admin only to that intended UID:
+
+   ```sql
+   insert into public.profiles (user_id, role)
+   values ('PASTE_PHONE_AUTH_USER_UID_HERE', 'admin')
+   on conflict (user_id) do update set role = 'admin';
+   ```
+
+5. Enter that same phone number on `/admin.html`, request the SMS code, and verify it.
+
+The app uses `shouldCreateUser: false`: arbitrary phone numbers cannot self-register through the admin page. The database `is_admin()` check and RLS policies still control dashboard access. Do not make every authenticated user an admin.
