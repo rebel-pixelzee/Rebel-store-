@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="en">
 <head>
@@ -8,74 +7,58 @@
   <title>Rebely Control Center</title>
   <link rel="stylesheet" href="styles.css">
 </head>
-
 <body class="admin-body">
-
   <header class="topbar">
-    <a class="brand" href="index.html">
-      <span class="brand-mark">R✦</span>
-      REBELY CONTROL CENTER
-    </a>
-
+    <a class="brand" href="index.html"><span class="brand-mark">R✦</span> REBELY CONTROL CENTER</a>
     <a class="outline" href="index.html">View store ↗</a>
   </header>
 
   <main class="admin-main">
+    <section id="loginPanel" class="login-card">
+      <small class="eyebrow">PRIVATE ACCESS</small>
+      <h1>ADMIN <em>LOGIN.</em></h1>
+      <p class="muted">Sign in with your Supabase Auth email (or username alias) and password.</p>
+      <form id="loginForm">
+        <label>Email or Username
+          <input id="username" type="text" autocomplete="username"
+            placeholder="you@example.com or itzrebel" required>
+        </label>
+        <label>Password
+          <input id="password" type="password" autocomplete="current-password"
+            placeholder="Enter your Supabase Auth password" required>
+        </label>
+        <button id="loginButton" class="button wide" type="submit">Sign in securely</button>
+      </form>
+      <p id="loginMessage" class="muted" role="status" aria-live="polite"></p>
+    </section>
 
-    <section id="dashboard">
-
+    <section id="dashboard" hidden>
       <div class="dash-head">
         <div>
           <small class="eyebrow">OWNER WORKSPACE</small>
           <h1>CONTROL <em>CENTER.</em></h1>
-          <p class="muted" id="adminEmail">Demo Dashboard</p>
+          <p class="muted" id="adminEmail"></p>
         </div>
+        <button id="logoutButton" class="outline" type="button">Log out</button>
       </div>
 
       <div class="stats">
-
-        <div class="stat">
-          <small>PRODUCTS</small>
-          <strong id="productCount">0</strong>
-        </div>
-
-        <div class="stat">
-          <small>ORDERS</small>
-          <strong id="orderCount">0</strong>
-        </div>
-
-        <div class="stat">
-          <small>PENDING</small>
-          <strong id="pendingCount">0</strong>
-        </div>
-
+        <div class="stat"><small>PRODUCTS</small><strong id="productCount">0</strong></div>
+        <div class="stat"><small>ORDERS</small><strong id="orderCount">0</strong></div>
+        <div class="stat"><small>PENDING</small><strong id="pendingCount">0</strong></div>
       </div>
 
       <div class="admin-columns">
-
         <section class="admin-card">
-
           <small class="eyebrow">CATALOGUE MANAGEMENT</small>
-
           <h2 id="formTitle">ADD <em>PRODUCT.</em></h2>
-
           <form id="productForm">
-
             <input type="hidden" id="productId">
-
-            <label>
-              Product name
-              <input
-                id="productName"
-                required
-                maxlength="90"
-                placeholder="Midnight Aura PFP">
+            <label>Product name
+              <input id="productName" required maxlength="90" placeholder="Midnight Aura PFP / Shake Pack">
             </label>
-
             <div class="two">
-
-              <label>
-                Category
+              <label>Category
                 <select id="productCategory">
                   <option value="pfp">PFP</option>
                   <option value="cc">CC</option>
@@ -84,108 +67,56 @@
                   <option value="effects">Effects</option>
                 </select>
               </label>
-
-              <label>
-                Price (INR)
-                <input
-                  id="productPrice"
-                  type="number"
-                  min="1"
-                  max="100000"
-                  required>
+              <label>Price (INR)
+                <input id="productPrice" type="number" min="1" max="100000" step="0.01" required>
               </label>
-
             </div>
-
-            <label>
-              Description
-              <textarea
-                id="productDescription"
-                rows="3"
-                required
-                maxlength="500"
-                placeholder="Describe the digital product"></textarea>
+            <label>Description
+              <textarea id="productDescription" rows="3" required maxlength="500" placeholder="Describe the digital product and what's inside (XML / Nova AEP / ZIP)"></textarea>
             </label>
-
-            <label>
-              Preview image
-              <input
-                id="productImage"
-                type="file"
-                accept="image/png,image/jpeg,image/webp">
+            <label>Preview image (PNG, JPG, WEBP — max 5 MB)
+              <input id="productImage" type="file" accept="image/png,image/jpeg,image/webp">
             </label>
-
+            <label>Project files (.zip, .xml, .aep — multiple allowed, max 50 MB each)
+              <input id="productFiles" type="file" accept=".zip,.xml,.aep,application/zip,application/xml,text/xml,application/octet-stream" multiple>
+              <span class="helper-text">Stored privately in Supabase Storage. Buyers only get download access after you verify payment and mark the order Paid or Delivered.</span>
+            </label>
+            <div id="existingFilesWrap" hidden>
+              <small class="eyebrow">ATTACHED PROJECT FILES</small>
+              <div id="existingFiles" class="file-list"></div>
+            </div>
+            <div id="pendingFilesWrap" hidden>
+              <small class="eyebrow">READY TO UPLOAD</small>
+              <div id="pendingFiles" class="file-list"></div>
+            </div>
             <label class="check-label">
-              <input id="productActive" type="checkbox" checked>
-              Visible in public store
+              <input id="productActive" type="checkbox" checked> Visible in public store
             </label>
-
             <div class="two">
-
-              <button
-                class="button"
-                type="submit"
-                id="saveProduct">
-                Save product
-              </button>
-
-              <button
-                class="outline"
-                type="button"
-                id="resetForm">
-                Clear form
-              </button>
-
+              <button class="button" type="submit" id="saveProduct">Save product</button>
+              <button class="outline" type="button" id="resetForm">Clear form</button>
             </div>
-
-            <p
-              id="productMessage"
-              class="muted"
-              role="status"
-              aria-live="polite"></p>
-
+            <p id="productMessage" class="muted" role="status" aria-live="polite"></p>
           </form>
-
         </section>
 
         <section class="admin-card">
-
           <small class="eyebrow">LIVE CATALOGUE</small>
-
           <h2>YOUR <em>PRODUCTS.</em></h2>
-
           <div id="adminProducts" class="admin-list"></div>
-
         </section>
-
       </div>
 
       <section class="admin-card orders-card">
-
         <small class="eyebrow">CUSTOMER ACTIVITY</small>
-
         <h2>ORDER <em>MANAGEMENT.</em></h2>
-
-        <p class="muted">
-          Verify each payment in your UPI/bank app before
-          changing status to Paid or Delivered.
-        </p>
-
+        <p class="muted">Verify each payment in your UPI/bank app before changing status to <strong>Paid</strong> or <strong>Delivered</strong>. Changing to Paid/Delivered automatically generates private 7-day download links for the customer's XML, AEP and ZIP files.</p>
         <div id="adminOrders" class="orders-list"></div>
-
       </section>
-
     </section>
-
   </main>
 
-  <div
-    id="toast"
-    class="toast"
-    role="status"
-    aria-live="polite"></div>
-
-  <script type="module" src="admin.js?v=3"></script>
-
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="admin.js"></script>
 </body>
 </html>

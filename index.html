@@ -1,49 +1,151 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#090510"><title>Rebely Store 😺</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090510">
+  <title>Rebely Store 😺</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header class="topbar">
   <a class="brand" href="#"><span class="brand-mark">R✦</span> REBELY STORE 😺</a>
-  <nav><a href="#shop">Shop</a><a href="#about">About</a><a href="#faq">FAQ</a></nav>
-  <button class="outline" id="bagButton">Bag <b id="bagCount">0</b></button>
+  <nav>
+    <a href="#shop">Shop</a>
+    <a href="#about">About</a>
+    <a href="#faq">FAQ</a>
+  </nav>
+  <div class="top-actions">
+    <button class="outline" id="downloadsButton" type="button">Downloads</button>
+    <button class="outline" id="bagButton" type="button">Bag <b id="bagCount">0</b></button>
+  </div>
 </header>
+
 <section class="hero">
-  <div class="hero-copy"><small>✦ THE EDITOR'S DROP · DIGITAL GOODS</small>
+  <div class="hero-copy">
+    <small>✦ THE EDITOR'S DROP · DIGITAL GOODS</small>
     <h1>MAKE YOUR<br><em>EDIT</em> HIT<br>DIFFERENT.</h1>
-    <p>Anime-inspired assets for creators who refuse to blend in. Find your next PFP, colour grade or shake pack.</p>
+    <p>Anime-inspired assets for creators who refuse to blend in. Find your next PFP, colour grade, shake pack, XML, Nova AEP or ZIP bundle.</p>
     <a class="button" href="#shop">Explore the store ↗</a>
   </div>
-  <div class="hero-art"><span class="orbit"></span><div class="poster"><small>REBELY / 001</small><strong>NO<br>LIMITS.</strong><span>DIGITAL ARTIFACTS</span></div></div>
+  <div class="hero-art">
+    <span class="orbit"></span>
+    <div class="poster">
+      <small>REBELY / 001</small>
+      <strong>NO<br>LIMITS.</strong>
+      <span>XML · AEP · ZIP DROPS</span>
+    </div>
+  </div>
 </section>
-<div class="ticker">COLOUR CORRECTIONS ✦ SHAKE PRESETS ✦ AMV ASSETS ✦ PFPS ✦ DIGITAL DROPS ✦</div>
+
+<div class="ticker">COLOUR CORRECTIONS ✦ SHAKE PRESETS ✦ XML &amp; NOVA AEP ✦ AMV ZIP PACKS ✦ PFPS ✦</div>
+
 <main>
-<section id="shop" class="section">
-  <small class="eyebrow">THE COLLECTION</small><h2>FIND YOUR <em>EDGE.</em></h2>
-  <div class="shop-tools"><div id="filters" class="filters">
-    <button class="active" data-cat="all">All items</button><button data-cat="pfp">PFP</button><button data-cat="cc">CC</button><button data-cat="shake">Shake</button><button data-cat="amv">AMV packs</button><button data-cat="effects">Effects</button>
-  </div><input id="search" placeholder="⌕ Search assets..."></div>
-  <p id="storeMessage" class="muted"></p><div id="products" class="product-grid"></div>
-</section>
-<section id="about" class="about section"><div class="big-r">R✦</div><div><small class="eyebrow">THE REBELY STANDARD</small><h2>YOUR STYLE.<br><em>YOUR RULES.</em></h2><p>Rebely Store is a creator-first digital shelf for anime editors. Browse previews, choose your assets and make every frame feel like yours.</p></div></section>
-<section id="faq" class="section"><small class="eyebrow">GOOD TO KNOW</small><h2>QUICK <em>FAQ.</em></h2>
-<details><summary>How will I receive my files?</summary><p>After payment verification, the store owner will contact you using the details entered at checkout and deliver your files.</p></details>
-<details><summary>Is payment verified automatically?</summary><p>No. UPI opens your payment app, but the owner must verify the payment independently before marking an order paid.</p></details>
-<details><summary>What if I need help?</summary><p>Use the contact details shown by the store owner after placing your order.</p></details></section>
+  <section id="shop" class="section">
+    <small class="eyebrow">THE COLLECTION</small>
+    <h2>FIND YOUR <em>EDGE.</em></h2>
+    <div class="shop-tools">
+      <div id="filters" class="filters">
+        <button class="active" data-cat="all" type="button">All items</button>
+        <button data-cat="pfp" type="button">PFP</button>
+        <button data-cat="cc" type="button">CC</button>
+        <button data-cat="shake" type="button">Shake</button>
+        <button data-cat="amv" type="button">AMV packs</button>
+        <button data-cat="effects" type="button">Effects</button>
+      </div>
+      <input id="search" placeholder="⌕ Search assets...">
+    </div>
+    <p id="storeMessage" class="muted"></p>
+    <div id="products" class="product-grid"></div>
+  </section>
+
+  <section id="about" class="about section">
+    <div class="big-r">R✦</div>
+    <div>
+      <small class="eyebrow">THE REBELY STANDARD</small>
+      <h2>YOUR STYLE.<br><em>YOUR RULES.</em></h2>
+      <p>Rebely Store is a creator-first digital shelf for anime editors. Browse previews, choose your assets and download your XML, Nova AEP or ZIP project files securely after payment verification.</p>
+    </div>
+  </section>
+
+  <section id="faq" class="section">
+    <small class="eyebrow">GOOD TO KNOW</small>
+    <h2>QUICK <em>FAQ.</em></h2>
+    <details>
+      <summary>How will I receive my XML, AEP or ZIP project files?</summary>
+      <p>Save your Order Reference after checkout. Once the store owner verifies your UPI payment and marks your order Paid/Delivered, tap <strong>Downloads</strong> at the top of the store and enter your Order Reference + Contact to download your files.</p>
+    </details>
+    <details>
+      <summary>Is payment verified automatically?</summary>
+      <p>No. UPI opens your payment app, and the owner verifies the payment independently before unlocking your private download links.</p>
+    </details>
+    <details>
+      <summary>Do download links expire?</summary>
+      <p>Yes, for security your private signed download links stay valid for 7 days. If a link expires, contact the store owner to refresh it.</p>
+    </details>
+  </section>
 </main>
+
 <footer>REBELY STORE 😺 · MADE FOR CREATORS AFTER DARK.</footer>
 
-<div id="shade" class="shade"></div><aside id="cartDrawer" class="drawer">
-  <button class="close" id="closeBag">✕</button><h2>YOUR BAG</h2><div id="cartLines"></div><h3 id="cartTotal">₹0</h3><button id="checkoutButton" class="button wide">Continue to checkout ↗</button>
+<div id="shade" class="shade"></div>
+<aside id="cartDrawer" class="drawer">
+  <button class="close" id="closeBag" type="button">✕</button>
+  <h2>YOUR BAG</h2>
+  <div id="cartLines"></div>
+  <h3 id="cartTotal">₹0</h3>
+  <button id="checkoutButton" class="button wide" type="button">Continue to checkout ↗</button>
 </aside>
-<div id="checkoutModal" class="modal"><div class="modal-card"><button class="close" data-close="checkoutModal">✕</button><small class="eyebrow">CHECKOUT</small><h2>ALMOST <em>YOURS.</em></h2>
-<label>Your name<input id="customerName" placeholder="Name"></label><label>Contact (Instagram / Discord / email)<input id="customerContact" placeholder="@yourhandle"></label>
-<p id="checkoutTotal" class="total"></p><p class="muted">After creating your order request, use the UPI button. Your order remains pending until the store owner verifies payment.</p>
-<button id="placeOrder" class="button wide">Create order request</button><p id="orderFeedback" class="muted"></p></div></div>
-<div id="orderModal" class="modal"><div class="modal-card center"><button class="close" data-close="orderModal">✕</button><div class="success">✓</div><small class="eyebrow">ORDER REQUEST CREATED</small><h2>THANK YOU!</h2><p>Your reference:</p><strong id="orderReference" class="reference"></strong><p class="muted">Save this reference. Your order is pending manual payment verification.</p><button id="payUpi" class="button wide">Open UPI app ↗</button><button id="copyReference" class="outline wide">Copy order reference</button></div></div>
-<div id="toast" class="toast"></div>
+
+<div id="checkoutModal" class="modal">
+  <div class="modal-card">
+    <button class="close" data-close="checkoutModal" type="button">✕</button>
+    <small class="eyebrow">CHECKOUT</small>
+    <h2>ALMOST <em>YOURS.</em></h2>
+    <label>Your name<input id="customerName" placeholder="Name"></label>
+    <label>Contact (Instagram / Discord / WhatsApp / Email)<input id="customerContact" placeholder="@yourhandle"></label>
+    <p id="checkoutTotal" class="total"></p>
+    <p class="muted">Remember the exact contact you enter above — you'll need it along with your Order Reference to unlock your project files after payment.</p>
+    <button id="placeOrder" class="button wide" type="button">Create order request</button>
+    <p id="orderFeedback" class="muted"></p>
+  </div>
+</div>
+
+<div id="orderModal" class="modal">
+  <div class="modal-card center">
+    <button class="close" data-close="orderModal" type="button">✕</button>
+    <div class="success">✓</div>
+    <small class="eyebrow">ORDER REQUEST CREATED</small>
+    <h2>THANK YOU!</h2>
+    <p>Your reference:</p>
+    <strong id="orderReference" class="reference"></strong>
+    <p class="muted">Save this reference. After payment verification, open <strong>Downloads</strong> to grab your XML / AEP / ZIP files.</p>
+    <button id="payUpi" class="button wide" type="button">Open UPI app ↗</button>
+    <button id="copyReference" class="outline wide" type="button">Copy order reference</button>
+    <button id="openDownloadsFromOrder" class="outline wide" type="button">Check order / Downloads</button>
+  </div>
+</div>
+
+<div id="downloadsModal" class="modal">
+  <div class="modal-card">
+    <button class="close" data-close="downloadsModal" type="button">✕</button>
+    <small class="eyebrow">SECURE DELIVERY</small>
+    <h2>MY <em>DOWNLOADS.</em></h2>
+    <p class="muted">Enter your Order Reference and the exact Contact you used at checkout to access your purchased <strong>.zip</strong>, <strong>.xml</strong> or <strong>.aep</strong> files.</p>
+    <form id="lookupOrderForm">
+      <label>Order Reference
+        <input id="lookupOrderId" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" required>
+      </label>
+      <label>Contact used at checkout
+        <input id="lookupContact" placeholder="@yourhandle" required>
+      </label>
+      <button id="lookupOrderButton" class="button wide" type="submit">Check order &amp; get files</button>
+    </form>
+    <div id="lookupResult" class="muted" style="margin-top:12px"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script type="module" src="app.js"></script>
-</body></html>
+</body>
+</html>

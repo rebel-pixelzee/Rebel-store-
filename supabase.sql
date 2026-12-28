@@ -1,14 +1,17 @@
 -- REBELY STORE: run this entire file in Supabase SQL Editor.
--- Use a fresh Supabase project. Never expose the service_role key in website files.
+-- Safe to re-run on an existing project (uses IF NOT EXISTS / DROP IF EXISTS).
+-- Never expose the service_role / secret key in website files.
 
 create extension if not exists pgcrypto;
 
+-- 1. Profiles (admin role control)
 create table if not exists public.profiles (
   user_id uuid primary key references auth.users(id) on delete cascade,
   role text not null default 'customer' check (role in ('admin','customer')),
   created_at timestamptz not null default now()
 );
 
+-- 2. Products
 create table if not exists public.products (
   id uuid primary key default gen_random_uuid(),
   name text not null check (char_length(name) between 1 and 90),
@@ -16,11 +19,28 @@ create table if not exists public.products (
   description text not null default '',
   price numeric(10,2) not null check (price > 0),
   image_url text,
+  file_formats text[] not null default '{}'::text[],
   active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
+-- Upgrade existing products table safely
+alter table public.products
+  add column if not exists file_formats text[] not null default '{}'::text[];
+
+-- 3. Private project files attached to products (.zip, .xml, .aep)
+create table if not exists public.product_files (
+  id uuid primary key default gen_random_uuid(),
+  product_id uuid not null references public.products(id) on delete cascade,
+  file_name text not null check (char_length(file_name) between 1 and 200),
+  file_ext text not null check (file_ext in ('zip','xml','aep')),
+  file_size bigint not null default 0 check (file_size >= 0),
+  storage_path text not null unique,
+  created_at timestamptz not null default now()
+);
+
+-- 4. Orders & Order Items
 create table if not exists public.orders (
   id uuid primary key default gen_random_uuid(),
   customer_name text not null,
@@ -36,9 +56,18 @@ create table if not exists public.order_items (
   product_id uuid,
   product_name text not null,
   quantity integer not null check (quantity between 1 and 20),
-  unit_price numeric(10,2) not null check (unit_price > 0)
+  unit_price numeric(10,2) not null check (unit_price > 0),
+  download_links jsonb not null default '[]'::jsonb,
+  download_expires_at timestamptz
 );
 
+-- Upgrade existing order_items table safely
+alter table public.order_items
+  add column if not exists download_links jsonb not null default '[]'::jsonb;
+alter table public.order_items
+  add column if not exists download_expires_at timestamptz;
+
+-- 5. Admin helper function
 create or replace function public.is_admin()
 returns boolean language sql stable security definer
 set search_path = public
@@ -52,15 +81,46 @@ $$;
 revoke all on function public.is_admin() from public;
 grant execute on function public.is_admin() to anon, authenticated;
 
+-- 6. Automatically keep products.file_formats in sync (no private storage paths exposed)
+create or replace function public.sync_product_file_formats()
+returns trigger language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_product_id uuid;
+begin
+  v_product_id := coalesce(new.product_id, old.product_id);
+  update public.products
+  set file_formats = coalesce(
+    (select array_agg(distinct pf.file_ext order by pf.file_ext)
+     from public.product_files pf
+     where pf.product_id = v_product_id),
+    '{}'::text[]
+  ),
+  updated_at = now()
+  where id = v_product_id;
+  return coalesce(new, old);
+end;
+$$;
+
+drop trigger if exists trg_sync_product_file_formats on public.product_files;
+create trigger trg_sync_product_file_formats
+after insert or update or delete on public.product_files
+for each row execute function public.sync_product_file_formats();
+
+-- 7. Enable Row Level Security (RLS)
 alter table public.profiles enable row level security;
 alter table public.products enable row level security;
+alter table public.product_files enable row level security;
 alter table public.orders enable row level security;
 alter table public.order_items enable row level security;
 
+-- Profiles policies
 drop policy if exists "Users read own profile" on public.profiles;
 create policy "Users read own profile" on public.profiles
 for select to authenticated using (user_id = (select auth.uid()) or public.is_admin());
 
+-- Products policies
 drop policy if exists "Public read active products" on public.products;
 create policy "Public read active products" on public.products
 for select to anon, authenticated using (active = true or public.is_admin());
@@ -69,6 +129,12 @@ drop policy if exists "Admins manage products" on public.products;
 create policy "Admins manage products" on public.products
 for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
+-- Product files policies (PRIVATE: admins only — prevents unpaid downloads)
+drop policy if exists "Admins manage product files" on public.product_files;
+create policy "Admins manage product files" on public.product_files
+for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- Orders policies
 drop policy if exists "Admins read orders" on public.orders;
 create policy "Admins read orders" on public.orders
 for select to authenticated using (public.is_admin());
@@ -77,12 +143,16 @@ drop policy if exists "Admins update orders" on public.orders;
 create policy "Admins update orders" on public.orders
 for update to authenticated using (public.is_admin()) with check (public.is_admin());
 
+-- Order items policies
 drop policy if exists "Admins read order items" on public.order_items;
 create policy "Admins read order items" on public.order_items
 for select to authenticated using (public.is_admin());
 
--- Public checkout is only through this function. Prices and totals are looked up
--- from the database, not trusted from the customer's browser.
+drop policy if exists "Admins update order items" on public.order_items;
+create policy "Admins update order items" on public.order_items
+for update to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- 8. Public checkout RPC (prices/totals are always looked up from DB)
 create or replace function public.place_order(
   p_customer_name text,
   p_contact text,
@@ -138,7 +208,66 @@ $$;
 revoke all on function public.place_order(text,text,jsonb) from public;
 grant execute on function public.place_order(text,text,jsonb) to anon, authenticated;
 
--- Product image bucket. Public can view images; only admins can upload/change/delete.
+-- 9. Customer download lookup RPC
+-- Returns signed download links ONLY when order_id + contact match AND status is 'paid' or 'delivered'.
+create or replace function public.get_order_downloads(
+  p_order_id uuid,
+  p_contact text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_order public.orders%rowtype;
+  v_items jsonb;
+begin
+  select * into v_order
+  from public.orders
+  where id = p_order_id
+    and lower(trim(contact)) = lower(trim(coalesce(p_contact, '')));
+
+  if not found then
+    return jsonb_build_object('found', false);
+  end if;
+
+  if v_order.status not in ('paid', 'delivered') then
+    return jsonb_build_object(
+      'found', true,
+      'order_id', v_order.id,
+      'status', v_order.status,
+      'total', v_order.total,
+      'created_at', v_order.created_at,
+      'items', '[]'::jsonb
+    );
+  end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'product_name', oi.product_name,
+    'quantity', oi.quantity,
+    'unit_price', oi.unit_price,
+    'download_links', coalesce(oi.download_links, '[]'::jsonb),
+    'download_expires_at', oi.download_expires_at
+  ) order by oi.id), '[]'::jsonb)
+  into v_items
+  from public.order_items oi
+  where oi.order_id = v_order.id;
+
+  return jsonb_build_object(
+    'found', true,
+    'order_id', v_order.id,
+    'status', v_order.status,
+    'total', v_order.total,
+    'created_at', v_order.created_at,
+    'items', v_items
+  );
+end;
+$$;
+
+revoke all on function public.get_order_downloads(uuid,text) from public;
+grant execute on function public.get_order_downloads(uuid,text) to anon, authenticated;
+
+-- 10. Storage Bucket: product-images (PUBLIC previews)
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 values('product-images','product-images',true,5242880,array['image/png','image/jpeg','image/webp'])
 on conflict (id) do update set public=true,file_size_limit=5242880,allowed_mime_types=array['image/png','image/jpeg','image/webp'];
@@ -160,13 +289,34 @@ drop policy if exists "Admins delete product images" on storage.objects;
 create policy "Admins delete product images" on storage.objects
 for delete to authenticated using (bucket_id='product-images' and public.is_admin());
 
--- Admin access is granted to this Supabase Auth user UUID.
--- IMPORTANT: This UUID must match an existing row in auth.users(id).
+-- 11. Storage Bucket: product-files (PRIVATE project files: .zip, .xml, .aep)
+-- allowed_mime_types is NULL so mobile/desktop browsers never block .aep/.xml/.zip uploads.
+-- File extensions are validated in admin.js and enforced by public.product_files CHECK constraint.
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values('product-files','product-files',false,52428800,null)
+on conflict (id) do update set public=false,file_size_limit=52428800,allowed_mime_types=null;
+
+drop policy if exists "Admins view product files" on storage.objects;
+create policy "Admins view product files" on storage.objects
+for select to authenticated using (bucket_id='product-files' and public.is_admin());
+
+drop policy if exists "Admins upload product files" on storage.objects;
+create policy "Admins upload product files" on storage.objects
+for insert to authenticated with check (bucket_id='product-files' and public.is_admin());
+
+drop policy if exists "Admins update product files" on storage.objects;
+create policy "Admins update product files" on storage.objects
+for update to authenticated using (bucket_id='product-files' and public.is_admin())
+with check (bucket_id='product-files' and public.is_admin());
+
+drop policy if exists "Admins delete product files" on storage.objects;
+create policy "Admins delete product files" on storage.objects
+for delete to authenticated using (bucket_id='product-files' and public.is_admin());
+
+-- 12. Grant admin role to your Supabase Auth user UUID.
+-- IMPORTANT: Replace this UUID if your Auth user in Authentication -> Users has a different UID!
 insert into public.profiles(user_id, role)
 select id, 'admin'
 from auth.users
 where id = '901250ba-5b82-4827-92ba-cddcbf45c8c0'::uuid
 on conflict (user_id) do update set role = 'admin';
-
--- To authorize another account, repeat with that account's Auth User UID.
--- Do not grant admin to every authenticated user.
