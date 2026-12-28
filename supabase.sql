@@ -160,8 +160,12 @@ drop policy if exists "Admins delete product images" on storage.objects;
 create policy "Admins delete product images" on storage.objects
 for delete to authenticated using (bucket_id='product-images' and public.is_admin());
 
--- After creating the admin user in Supabase Authentication > Users, replace the
--- email below with the exact admin email and run this statement:
+-- Admin access is granted per Supabase Auth user UUID, not by email hardcoding.
+-- Create/invite the desired user in Authentication > Users, copy its User UID,
+-- then run this statement with that UUID:
 -- insert into public.profiles(user_id,role)
--- select id,'admin' from auth.users where email='YOUR-ADMIN-EMAIL'
+-- values ('PASTE-USER-UUID-HERE','admin')
 -- on conflict (user_id) do update set role='admin';
+--
+-- Repeat for each email account you want to authorize as an administrator.
+-- Do not grant admin to every authenticated user.

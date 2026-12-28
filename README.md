@@ -1,47 +1,61 @@
-# Rebely Store 😺 — Online Admin Edition
+# Rebely Store 😺 — Updated Online Admin Edition
 
-This project is a GitHub Pages storefront connected to Supabase for shared products, image storage, customer order requests and authenticated admin management.
+This project is a static storefront connected to Supabase. It includes a public product catalogue, image storage, customer order requests, and a protected admin dashboard.
 
-## Files
+## Included files
 - `index.html` — public storefront
-- `admin.html` — private admin login and dashboard
-- `app.js`, `admin.js` — storefront/admin logic
-- `config.js` — Supabase public project URL/key and UPI details
-- `styles.css` — responsive dark-purple/neon UI
-- `supabase.sql` — database tables, RPC and Row Level Security policies
+- `admin.html` — admin login and dashboard
+- `app.js` — storefront logic
+- `admin.js` — admin login, product and order management
+- `config.js` — Supabase project URL, publishable key and UPI settings
+- `styles.css` — responsive dark-purple/neon styling
+- `supabase.sql` — database tables, RPC functions and Row Level Security policies
 
-## 1. Create Supabase project
-1. Create a project at https://supabase.com/.
-2. Open SQL Editor, paste all of `supabase.sql`, and run it.
-3. In Project Settings → API, copy the Project URL and anon/public key.
-4. Open `config.js`, replace `YOUR-PROJECT` and `YOUR_SUPABASE_ANON_KEY`.
-5. Set the store UPI ID and payee name in `config.js`. Do not commit private banking credentials or a service_role key.
+## Supabase configuration
+`config.js` is already populated with this project's URL and publishable key.
 
-## 2. Create your admin account
-1. In Supabase Authentication → Providers, keep Email enabled.
-2. In Authentication → Users, create/invite your own admin email account and set a strong unique password. Disable public sign-ups in Auth settings if you do not need customer accounts.
-3. Copy that user's UUID from the Users page.
-4. In SQL Editor run this, replacing the UUID:
-   `insert into public.profiles(user_id,role) values ('PASTE-ADMIN-USER-UUID','admin') on conflict (user_id) do update set role='admin';`
-5. Open `https://YOUR-GITHUB-USERNAME.github.io/YOUR-REPO/admin.html` and sign in.
+The publishable key is intended for browser use with correctly configured Row Level Security. Never put a Supabase secret key or service_role key in `config.js`, JavaScript, HTML or GitHub.
 
-The admin URL is intentionally not a security boundary. Authentication plus database RLS is the security boundary. Do not rely on a hidden URL or a client-side password.
+## Admin login: use any email address you authorize
+The login form no longer hardcodes one email address. You can type any email address that has a Supabase Auth account. **However, an authenticated account only gets admin access after you explicitly grant that account the `admin` role.** This is enforced by the database and RLS, not by hiding the admin page.
 
-## 3. Publish on GitHub Pages
-Upload all files to the repository root, commit to `main`, then Settings → Pages → Deploy from a branch → `main` → `/(root)`. Wait for the Pages deployment to finish. Open the published URL.
+1. In Supabase → Authentication → Users, create/invite the email account you want to use.
+2. Find that account's **User UID**.
+3. In Supabase → SQL Editor, run this statement, replacing the UUID with that account's actual User UID:
 
-## 4. How it works
-- Everyone can read active products.
-- Only an authenticated user with `profiles.role='admin'` can add/edit/delete products, upload images, read orders and update order status.
-- Customer checkout calls the `place_order` database function. It calculates prices from the database and creates a pending order.
-- Orders and products are shared across devices because they live in Supabase.
-- Product preview images are stored in the public `product-images` bucket; only admins can upload/manage them.
+   ```sql
+   insert into public.profiles (user_id, role)
+   values ('PASTE-USER-UUID-HERE', 'admin')
+   on conflict (user_id)
+   do update set role = 'admin';
+   ```
+
+4. Open your deployed `/admin.html` page and sign in with that email and its Supabase password.
+5. To authorize another email, create/invite that account and repeat the same SQL with its User UID.
+
+To remove admin access from an account:
+
+   ```sql
+   update public.profiles
+   set role = 'customer'
+   where user_id = 'PASTE-USER-UUID-HERE';
+   ```
+
+Do **not** make every signed-in user an admin. That would let customers change products, view private orders and upload/delete images.
+
+## Database setup
+If you have not already run the database setup, open Supabase → SQL Editor, paste `supabase.sql`, and run it. The SQL creates the required tables, `is_admin()` and `place_order()` functions, RLS policies, and the `product-images` storage bucket.
+
+If the SQL was already run, you generally only need to add the admin role for the chosen user as described above.
+
+## Store payment settings
+In `config.js`, replace `YOUR-UPI-ID@upi` with your store's UPI ID and update the payee name. Do not put banking passwords, UPI PINs, OTPs or private payment credentials in the website.
+
+## Publish on GitHub Pages
+Upload the project files to your repository, commit to the publishing branch, then configure GitHub Pages under repository Settings → Pages. Open the published site URL after deployment completes.
 
 ## Payment and order safety
-UPI is a payment-app handoff only. This static website cannot verify payment. Check your bank/UPI app independently before changing an order to `paid` or `delivered`. Never ask customers for UPI PIN, OTP or banking passwords. Automatic payment confirmation needs a payment provider and a trusted server-side webhook/backend; never put secret keys in GitHub.
+UPI is only a payment-app handoff. This static website cannot independently verify payment. Check your bank/UPI app before changing an order to `paid` or `delivered`. Automatic payment confirmation requires a payment provider and a trusted server-side webhook/backend.
 
-## Important deployment notes
-- GitHub Pages is static hosting; Supabase is the backend.
-- The anon/public key is designed to be used in a browser when Row Level Security is correctly enabled. Never expose the Supabase `service_role` key.
-- Add rate limiting / CAPTCHA / spam protection before accepting significant public traffic. Consider collecting only the minimum customer information needed and publish clear privacy, refund and delivery terms.
-- Only sell assets you created or are licensed to distribute.
+## Security note about the previously shared key
+A Supabase secret key was shared in chat. Do not use it in this project. Rotate/revoke that secret key in Supabase if it is still active.

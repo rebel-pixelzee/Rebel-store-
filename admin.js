@@ -1,16 +1,8 @@
-
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-// SUPABASE CONFIGURATION
-const SUPABASE_URL = "https://ipkooegrlrhomwqjwspu.supabase.co";
-
-const SUPABASE_ANON_KEY =
-  "sb_publishable_P_znvVN93Jz_a4ym-qCa_A_zvDNLGck";
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 
 const $ = id => document.getElementById(id);
-const money = n => "₹" + Number(n).toLocaleString("en-IN");
-
-const ADMIN_EMAIL = "xrebel.mog7@gmail.com";
+const money = n => "₹" + Number(n || 0).toLocaleString("en-IN");
 
 const configured =
   SUPABASE_URL.startsWith("https://") &&
@@ -20,64 +12,71 @@ const supabase = configured
   ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
   : null;
 
-let session = null, products = [], orders = [];
+let session = null;
+let products = [];
+let orders = [];
+let checkingAdmin = false;
 
-function msg(id, s) {
-  $(id).textContent = s;
+function msg(id, value) {
+  $(id).textContent = value;
 }
 
-function toast(s) {
-  $("toast").textContent = s;
+function toast(value) {
+  $("toast").textContent = value;
   $("toast").style.display = "block";
-  clearTimeout(toast.t);
-  toast.t = setTimeout(() => {
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => {
     $("toast").style.display = "none";
-  }, 2500);
+  }, 3000);
 }
 
-function escapeHtml(v) {
-  return String(v ?? "").replace(/[&<>"']/g, c => ({
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
     "&": "&amp;",
     "<": "&lt;",
     ">": "&gt;",
     '"': "&quot;",
     "'": "&#39;"
-  }[c]));
+  }[char]));
 }
 
-function showDashboard(on) {
-  $("loginPanel").hidden = on;
-  $("dashboard").hidden = !on;
+function showDashboard(show) {
+  $("loginPanel").hidden = show;
+  $("dashboard").hidden = !show;
 }
 
 async function checkAdmin() {
-  if (!session) {
-    showDashboard(false);
-    return;
+  if (checkingAdmin) return;
+  checkingAdmin = true;
+
+  try {
+    if (!session) {
+      showDashboard(false);
+      return;
+    }
+
+    // Access is granted by the server-side profiles.role value,
+    // not by a hardcoded email address in this browser file.
+    const { data, error } = await supabase.rpc("is_admin");
+
+    if (error || data !== true) {
+      await supabase.auth.signOut();
+      session = null;
+      showDashboard(false);
+      msg(
+        "loginMessage",
+        "This account signed in, but it is not an admin. Add this user's UUID to public.profiles with role = admin."
+      );
+      return;
+    }
+
+    $("adminEmail").textContent = session.user.email || "Admin account";
+    msg("loginMessage", "");
+    showDashboard(true);
+    await refresh();
+  } finally {
+    checkingAdmin = false;
   }
-
-  if (session.user.email?.toLowerCase() !== ADMIN_EMAIL) {
-    await supabase.auth.signOut();
-    session = null;
-    showDashboard(false);
-    msg("loginMessage", "Access denied. Unauthorized email.");
-    return;
-  }
-
-  const { data, error } = await supabase.rpc("is_admin");
-
-  if (error || data !== true) {
-    await supabase.auth.signOut();
-    session = null;
-    showDashboard(false);
-    msg("loginMessage",
-      "Admin authorization failed. Check your Supabase admin role.");
-    return;
-  }
-
-  $("adminEmail").textContent = session.user.email || "Signed in";
-  showDashboard(true);
-  await refresh();
 }
 
 async function refresh() {
@@ -90,30 +89,32 @@ async function loadProducts() {
     .select("*")
     .order("created_at", { ascending: false });
 
-  if (error) return toast(error.message);
+  if (error) {
+    toast("Products: " + error.message);
+    return;
+  }
 
   products = data || [];
   $("productCount").textContent = products.length;
 
-  $("adminProducts").innerHTML = products.map(p =>
-    `<div class="admin-row">
-      ${p.image_url
-        ? `<img src="${escapeHtml(p.image_url)}" alt="">`
+  $("adminProducts").innerHTML = products.map(product => `
+    <div class="admin-row">
+      ${product.image_url
+        ? `<img src="${escapeHtml(product.image_url)}" alt="">`
         : ""}
       <div style="flex:1">
-        <b>${escapeHtml(p.name)}</b>
+        <b>${escapeHtml(product.name)}</b>
         <div class="order-meta">
-          ${escapeHtml(p.category)} · ${money(p.price)} ·
-          ${p.active ? "Visible" : "Hidden"}
+          ${escapeHtml(product.category)} · ${money(product.price)} ·
+          ${product.active ? "Visible" : "Hidden"}
         </div>
       </div>
       <div class="row-actions">
-        <button class="outline tiny" data-edit="${escapeHtml(p.id)}">Edit</button>
-        <button class="outline tiny" data-delete="${escapeHtml(p.id)}">Delete</button>
+        <button class="outline tiny" data-edit="${escapeHtml(product.id)}" type="button">Edit</button>
+        <button class="outline tiny" data-delete="${escapeHtml(product.id)}" type="button">Delete</button>
       </div>
-    </div>`
-  ).join("") ||
-    "<p class='muted'>No products yet. Add your first drop.</p>";
+    </div>
+  `).join("") || "<p class='muted'>No products yet. Add your first drop.</p>";
 }
 
 async function loadOrders() {
@@ -124,80 +125,97 @@ async function loadOrders() {
 
   if (error) {
     console.error(error);
-    return toast("Orders: " + error.message);
+    toast("Orders: " + error.message);
+    return;
   }
 
   orders = data || [];
-
   $("orderCount").textContent = orders.length;
-
   $("pendingCount").textContent =
-    orders.filter(o => o.status === "pending").length;
+    orders.filter(order => order.status === "pending").length;
 
-  $("adminOrders").innerHTML = orders.map(o =>
-    `<article class="order-card">
+  $("adminOrders").innerHTML = orders.map(order => `
+    <article class="order-card">
       <div class="order-top">
-        <b>${escapeHtml(o.id)}</b>
-        <b>${money(o.total)}</b>
+        <b>${escapeHtml(order.id)}</b>
+        <b>${money(order.total)}</b>
       </div>
       <p class="order-meta">
-        ${escapeHtml(o.customer_name)} · ${escapeHtml(o.contact)}<br>
-        ${new Date(o.created_at).toLocaleString()}<br>
-        ${(o.order_items || []).map(i =>
-          `${escapeHtml(i.product_name)} × ${i.quantity} (${money(i.unit_price)})`
+        ${escapeHtml(order.customer_name)} · ${escapeHtml(order.contact)}<br>
+        ${new Date(order.created_at).toLocaleString()}<br>
+        ${(order.order_items || []).map(item =>
+          `${escapeHtml(item.product_name)} × ${item.quantity} (${money(item.unit_price)})`
         ).join("<br>")}
       </p>
       <div class="order-top">
-        <span class="order-meta">
-          Status: ${escapeHtml(o.status)}
-        </span>
-        <select data-status="${escapeHtml(o.id)}">
-          <option value="pending" ${o.status === "pending" ? "selected" : ""}>Pending</option>
-          <option value="paid" ${o.status === "paid" ? "selected" : ""}>Paid</option>
-          <option value="delivered" ${o.status === "delivered" ? "selected" : ""}>Delivered</option>
-          <option value="cancelled" ${o.status === "cancelled" ? "selected" : ""}>Cancelled</option>
+        <span class="order-meta">Status: ${escapeHtml(order.status)}</span>
+        <select data-status="${escapeHtml(order.id)}">
+          <option value="pending" ${order.status === "pending" ? "selected" : ""}>Pending</option>
+          <option value="paid" ${order.status === "paid" ? "selected" : ""}>Paid</option>
+          <option value="delivered" ${order.status === "delivered" ? "selected" : ""}>Delivered</option>
+          <option value="cancelled" ${order.status === "cancelled" ? "selected" : ""}>Cancelled</option>
         </select>
       </div>
-    </article>`
-  ).join("") ||
-    "<p class='muted'>No customer orders yet.</p>";
+    </article>
+  `).join("") || "<p class='muted'>No customer orders yet.</p>";
 }
 
-// ADMIN LOGIN
-$("loginButton").onclick = async () => {
+// LOGIN: any email can be entered, but the Supabase account
+// must exist and must have the admin role in the database.
+$("loginForm").addEventListener("submit", async event => {
+  event.preventDefault();
+
   if (!supabase) {
-    return msg("loginMessage", "Supabase configuration required.");
+    msg("loginMessage", "Supabase is not configured. Check config.js.");
+    return;
   }
 
   const email = $("email").value.trim().toLowerCase();
+  const password = $("password").value;
 
-  if (email !== ADMIN_EMAIL) {
-    return msg("loginMessage",
-      "Access denied. This email is not authorized.");
+  if (!email || !password) {
+    msg("loginMessage", "Enter your email and password.");
+    return;
   }
 
+  $("loginButton").disabled = true;
   msg("loginMessage", "Signing in...");
 
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email,
-    password: $("password").value
-  });
+  try {
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password
+    });
 
-  if (error) return msg("loginMessage", error.message);
+    if (error) {
+      msg("loginMessage", error.message);
+      return;
+    }
 
-  session = data.session;
-  await checkAdmin();
-};
+    session = data.session;
+    await checkAdmin();
+  } catch (error) {
+    msg("loginMessage", error.message || "Login failed. Please try again.");
+  } finally {
+    $("loginButton").disabled = false;
+  }
+});
 
-// ADMIN LOGOUT
-$("logoutButton").onclick = async () => {
-  await supabase.auth.signOut();
+$("logoutButton").addEventListener("click", async () => {
+  if (!supabase) return;
+
+  const { error } = await supabase.auth.signOut();
+  if (error) {
+    toast(error.message);
+    return;
+  }
+
   session = null;
   showDashboard(false);
   msg("loginMessage", "Signed out.");
-};
+});
 
-$("resetForm").onclick = resetForm;
+$("resetForm").addEventListener("click", resetForm);
 
 function resetForm() {
   $("productForm").reset();
@@ -207,47 +225,45 @@ function resetForm() {
   $("saveProduct").textContent = "Save product";
 }
 
-// EDIT AND DELETE PRODUCTS
-$("adminProducts").addEventListener("click", async e => {
-  const edit = e.target.closest("[data-edit]");
-  const del = e.target.closest("[data-delete]");
+$("adminProducts").addEventListener("click", async event => {
+  const editButton = event.target.closest("[data-edit]");
+  const deleteButton = event.target.closest("[data-delete]");
 
-  if (edit) {
-    const p = products.find(x => x.id === edit.dataset.edit);
-    if (!p) return;
+  if (editButton) {
+    const product = products.find(item => item.id === editButton.dataset.edit);
+    if (!product) return;
 
-    $("productId").value = p.id;
-    $("productName").value = p.name;
-    $("productCategory").value = p.category;
-    $("productPrice").value = p.price;
-    $("productDescription").value = p.description;
-    $("productActive").checked = p.active;
-
+    $("productId").value = product.id;
+    $("productName").value = product.name;
+    $("productCategory").value = product.category;
+    $("productPrice").value = product.price;
+    $("productDescription").value = product.description || "";
+    $("productActive").checked = product.active;
     $("formTitle").innerHTML = 'EDIT <em>PRODUCT.</em>';
     $("saveProduct").textContent = "Update product";
-
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  if (del) {
-    if (!confirm("Delete this product? Existing order history will remain."))
-      return;
+  if (deleteButton) {
+    if (!confirm("Delete this product? Existing order history will remain.")) return;
 
     const { error } = await supabase
       .from("products")
       .delete()
-      .eq("id", del.dataset.delete);
+      .eq("id", deleteButton.dataset.delete);
 
-    if (error) return toast(error.message);
+    if (error) {
+      toast(error.message);
+      return;
+    }
 
     toast("Product deleted.");
     await loadProducts();
   }
 });
 
-// ADD AND UPDATE PRODUCTS
-$("productForm").onsubmit = async e => {
-  e.preventDefault();
+$("productForm").addEventListener("submit", async event => {
+  event.preventDefault();
 
   $("saveProduct").disabled = true;
   msg("productMessage", "Saving product...");
@@ -262,51 +278,45 @@ $("productForm").onsubmit = async e => {
     const file = $("productImage").files[0];
 
     let image_url = id
-      ? products.find(p => p.id === id)?.image_url || null
+      ? products.find(product => product.id === id)?.image_url || null
       : null;
 
     if (file) {
+      const allowedTypes = ["image/png", "image/jpeg", "image/webp"];
+
+      if (!allowedTypes.includes(file.type)) {
+        msg("productMessage", "Use a PNG, JPG or WEBP image.");
+        return;
+      }
+
       if (file.size > 5 * 1024 * 1024) {
         msg("productMessage", "Image must be 5 MB or smaller.");
         return;
       }
 
-      if (!file.type.startsWith("image/")) {
-        msg("productMessage", "Please select a valid image.");
-        return;
-      }
-
-      const ext = file.name.split(".").pop().toLowerCase();
-      const path = `${crypto.randomUUID()}.${ext}`;
+      const extension = file.name.split(".").pop().toLowerCase();
+      const storagePath = `${crypto.randomUUID()}.${extension}`;
 
       const { error: uploadError } = await supabase.storage
         .from("product-images")
-        .upload(path, file, {
+        .upload(storagePath, file, {
           upsert: false,
           contentType: file.type
         });
 
       if (uploadError) {
-        msg("productMessage",
-          "Image upload failed: " + uploadError.message);
+        msg("productMessage", "Image upload failed: " + uploadError.message);
         return;
       }
 
       const { data } = supabase.storage
         .from("product-images")
-        .getPublicUrl(path);
+        .getPublicUrl(storagePath);
 
       image_url = data.publicUrl;
     }
 
-    const payload = {
-      name,
-      category,
-      price,
-      description,
-      active,
-      image_url
-    };
+    const payload = { name, category, price, description, active, image_url };
 
     const result = id
       ? await supabase.from("products").update(payload).eq("id", id)
@@ -320,23 +330,21 @@ $("productForm").onsubmit = async e => {
     msg("productMessage", "Saved successfully.");
     resetForm();
     await loadProducts();
-
   } catch (error) {
-    msg("productMessage", error.message);
+    msg("productMessage", error.message || "Could not save product.");
   } finally {
     $("saveProduct").disabled = false;
   }
-};
+});
 
-// UPDATE ORDER STATUS
-$("adminOrders").addEventListener("change", async e => {
-  const s = e.target.closest("[data-status]");
-  if (!s) return;
+$("adminOrders").addEventListener("change", async event => {
+  const select = event.target.closest("[data-status]");
+  if (!select) return;
 
   const { error } = await supabase
     .from("orders")
-    .update({ status: s.value })
-    .eq("id", s.dataset.status);
+    .update({ status: select.value })
+    .eq("id", select.dataset.status);
 
   if (error) {
     toast(error.message);
@@ -348,10 +356,9 @@ $("adminOrders").addEventListener("change", async e => {
   await loadOrders();
 });
 
-// INITIALIZE SUPABASE SESSION
 async function initialize() {
   if (!configured) {
-    msg("loginMessage", "Supabase setup required.");
+    msg("loginMessage", "Setup required: check the Supabase URL and publishable key in config.js.");
     return;
   }
 
@@ -365,9 +372,15 @@ async function initialize() {
   session = data.session;
   await checkAdmin();
 
+  // Supabase recommends keeping auth-state callbacks free of other Supabase
+  // calls; schedule the admin check after the callback returns.
   supabase.auth.onAuthStateChange((_event, newSession) => {
     session = newSession;
-    checkAdmin();
+    if (!newSession) {
+      showDashboard(false);
+    } else {
+      setTimeout(() => checkAdmin(), 0);
+    }
   });
 }
 
