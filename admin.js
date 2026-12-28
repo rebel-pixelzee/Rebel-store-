@@ -323,4 +323,14 @@ function initialize() {
   msg("loginMessage", "Demo login ready.");
 }
 
+async function initialize() {
+  if (!supabase) {
+    console.error("Supabase configuration missing.");
+    return;
+  }
+
+  // Direct dashboard access for demo
+  await refresh();
+}
+
 initialize();
