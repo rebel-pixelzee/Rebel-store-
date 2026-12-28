@@ -20,6 +20,19 @@ let products = [];
 let cart = [];
 let currentOrder = null;
 let category = "all";
+let siteSettings = {
+  upi_id: UPI_ID && !UPI_ID.includes("YOUR-UPI") ? UPI_ID : "",
+  payee_name: PAYEE_NAME || "Rebely Store",
+  qr_image_url: "",
+  bgm_url: "",
+  bgm_title: "Rebely BGM",
+  bgm_enabled: false,
+  news_text: "COLOUR CORRECTIONS ✦ SHAKE PRESETS ✦ XML & NOVA AEP ✦ AMV ZIP PACKS ✦ PFPS ✦",
+  news_enabled: true
+};
+
+let bgmUserPaused = false;
+let bgmUnlockAttached = false;
 
 function toast(s) {
   $("toast").textContent = s;
@@ -27,7 +40,7 @@ function toast(s) {
   clearTimeout(toast.t);
   toast.t = setTimeout(() => {
     $("toast").style.display = "none";
-  }, 2800);
+  }, 2900);
 }
 
 function modal(id, on = true) {
@@ -74,20 +87,167 @@ function isUuid(value) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
 
+function activeUpiId() {
+  const upi = String(siteSettings.upi_id || "").trim();
+  if (!upi || upi.includes("YOUR-UPI")) return "";
+  return upi;
+}
+
+function buildUpiLink(amount, note = "Rebely Store") {
+  const upi = activeUpiId();
+  if (!upi) return "";
+  const amt = Number(amount || 0);
+  const params = new URLSearchParams({
+    pa: upi,
+    pn: siteSettings.payee_name || PAYEE_NAME || "Rebely Store",
+    cu: "INR",
+    tn: note
+  });
+  if (amt > 0) params.set("am", amt.toFixed(2));
+  return `upi://pay?${params.toString()}`;
+}
+
+function getQrDisplayUrl(amount, note) {
+  if (siteSettings.qr_image_url) {
+    return safeUrl(siteSettings.qr_image_url);
+  }
+  const upiLink = buildUpiLink(amount, note);
+  if (upiLink) {
+    return `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=6&data=${encodeURIComponent(upiLink)}`;
+  }
+  return "";
+}
+
+function applySiteSettings() {
+  // News ticker
+  const newsBar = $("newsBar");
+  const newsText = String(siteSettings.news_text || "").trim();
+  if (siteSettings.news_enabled && newsText) {
+    newsBar.hidden = false;
+    const chunk = `${escapeHtml(newsText)} ✦ `;
+    $("newsTrack").innerHTML = `<span>${chunk}${chunk}</span><span aria-hidden="true">${chunk}${chunk}</span>`;
+    // Dynamic speed based on text length
+    const secs = Math.max(14, Math.min(40, Math.round(newsText.length * 0.25) + 10));
+    $("newsTrack").style.animationDuration = `${secs}s`;
+  } else {
+    newsBar.hidden = true;
+  }
+
+  // BGM music player
+  const player = $("bgmPlayer");
+  const audio = $("bgmAudio");
+  const bgmUrl = String(siteSettings.bgm_url || "").trim();
+  if (siteSettings.bgm_enabled && bgmUrl && safeUrl(bgmUrl) !== "#") {
+    player.hidden = false;
+    $("bgmTitle").textContent = siteSettings.bgm_title || "Rebely BGM";
+    if (audio.dataset.src !== bgmUrl) {
+      audio.src = bgmUrl;
+      audio.dataset.src = bgmUrl;
+      audio.volume = 0.45;
+    }
+    tryAutoplayBgm();
+  } else {
+    audio.pause();
+    player.hidden = true;
+    player.classList.remove("playing");
+  }
+
+  // Refresh QR UI if funds modal is open
+  updateFundsUpiPreview();
+}
+
+function setBgmUi(playing) {
+  $("bgmPlayer").classList.toggle("playing", playing);
+  $("bgmToggle").textContent = playing ? "⏸" : "▶";
+  $("bgmStatus").textContent = playing ? "Playing" : "Tap to play";
+}
+
+function tryAutoplayBgm() {
+  const audio = $("bgmAudio");
+  if (!audio.src || bgmUserPaused) return;
+  audio.play().then(() => {
+    setBgmUi(true);
+  }).catch(() => {
+    setBgmUi(false);
+    if (!bgmUnlockAttached) {
+      bgmUnlockAttached = true;
+      const unlock = () => {
+        if (!bgmUserPaused && !$("bgmPlayer").hidden) {
+          audio.play().then(() => setBgmUi(true)).catch(() => {});
+        }
+        document.removeEventListener("pointerdown", unlock);
+      };
+      document.addEventListener("pointerdown", unlock, { once: true });
+    }
+  });
+}
+
+$("bgmToggle").addEventListener("click", event => {
+  event.stopPropagation();
+  const audio = $("bgmAudio");
+  if (!audio.src) return;
+  if (audio.paused) {
+    bgmUserPaused = false;
+    audio.play().then(() => setBgmUi(true)).catch(() => {
+      toast("Could not play BGM audio. Check the song file/URL in Admin Panel.");
+    });
+  } else {
+    bgmUserPaused = true;
+    audio.pause();
+    setBgmUi(false);
+  }
+});
+
+async function loadSiteSettings() {
+  if (!supabase) {
+    applySiteSettings();
+    return;
+  }
+  const { data, error } = await supabase
+    .from("site_settings")
+    .select("upi_id,payee_name,qr_image_url,bgm_url,bgm_title,bgm_enabled,news_text,news_enabled")
+    .eq("id", 1)
+    .maybeSingle();
+
+  if (error) {
+    console.warn("site_settings not available yet, using config.js defaults:", error.message);
+  } else if (data) {
+    siteSettings = {
+      ...siteSettings,
+      ...data,
+      upi_id: data.upi_id || siteSettings.upi_id,
+      payee_name: data.payee_name || siteSettings.payee_name
+    };
+  }
+  applySiteSettings();
+}
+
 async function loadProducts() {
   if (!supabase) {
     $("storeMessage").textContent = "Store setup needed: add your Supabase URL and publishable key in config.js.";
     return;
   }
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from("products")
     .select("id,name,category,description,price,image_url,active,file_formats")
     .eq("active", true)
     .order("created_at", { ascending: false });
 
+  // Backward-compatible fallback if updated supabase.sql hasn't been run yet
+  if (error && /file_formats|column|schema cache/i.test(error.message || "")) {
+    console.warn("file_formats column missing, retrying without it:", error.message);
+    const fallback = await supabase
+      .from("products")
+      .select("id,name,category,description,price,image_url,active")
+      .eq("active", true)
+      .order("created_at", { ascending: false });
+    data = fallback.data;
+    error = fallback.error;
+  }
+
   if (error) {
-    $("storeMessage").textContent = "Could not load products. Run the updated supabase.sql in Supabase SQL Editor.";
+    $("storeMessage").textContent = "Could not load products: " + error.message;
     console.error(error);
     return;
   }
@@ -105,8 +265,8 @@ function render() {
     return (category === "all" || p.category === category) && hay.includes(q);
   });
 
-  $("products").innerHTML = list.map(p => `
-    <article class="product-card">
+  $("products").innerHTML = list.map((p, idx) => `
+    <article class="product-card" style="animation-delay:${Math.min(idx * 45, 300)}ms">
       <div class="product-preview">
         ${p.image_url ? `<img src="${escapeHtml(safeUrl(p.image_url))}" alt="${escapeHtml(p.name)}">` : ""}
         <small>REBELY / DROP</small>
@@ -143,6 +303,123 @@ function renderCart() {
       `).join("")
     : "<p class='muted'>Your bag is empty.</p>";
 }
+
+function updateOrderUpiPreview() {
+  if (!currentOrder) return;
+  const upi = activeUpiId();
+  const qr = getQrDisplayUrl(currentOrder.amount, `Rebely ${currentOrder.id}`);
+  $("orderUpiId").textContent = upi || "UPI not set in Admin Panel";
+  $("orderPayAmount").textContent = `Pay exactly ${money(currentOrder.amount)} and save your Order Reference.`;
+  if (qr && qr !== "#") {
+    $("orderQrImage").src = qr;
+    $("orderQrImage").hidden = false;
+  } else {
+    $("orderQrImage").hidden = true;
+  }
+}
+
+function updateFundsUpiPreview() {
+  const amt = Number($("fundAmount")?.value || 0);
+  const upi = activeUpiId();
+  const qr = getQrDisplayUrl(amt, "Rebely Add Funds");
+  $("fundsUpiId").textContent = upi || "Not set";
+  if (qr && qr !== "#") {
+    $("fundsQrImage").src = qr;
+    $("fundsQrImage").hidden = false;
+    $("fundsQrFallback").hidden = true;
+  } else {
+    $("fundsQrImage").hidden = true;
+    $("fundsQrFallback").hidden = false;
+  }
+}
+
+function copyText(text, okMsg) {
+  if (!text) return toast("Nothing to copy yet.");
+  navigator.clipboard?.writeText(text)
+    .then(() => toast(okMsg))
+    .catch(() => toast("Could not copy automatically."));
+}
+
+function openFundsModal() {
+  closeBag();
+  $("fundFeedback").textContent = "";
+  updateFundsUpiPreview();
+  modal("fundsModal", true);
+}
+
+$("openFundsHero").onclick = openFundsModal;
+$("openFundsBag").onclick = openFundsModal;
+
+$("fundAmtChips").addEventListener("click", event => {
+  const btn = event.target.closest("[data-amt]");
+  if (!btn) return;
+  $("fundAmount").value = btn.dataset.amt;
+  document.querySelectorAll("#fundAmtChips button").forEach(b => b.classList.toggle("active", b === btn));
+  updateFundsUpiPreview();
+});
+
+$("fundAmount").addEventListener("input", () => {
+  document.querySelectorAll("#fundAmtChips button").forEach(b => b.classList.remove("active"));
+  updateFundsUpiPreview();
+});
+
+$("copyFundsUpi").onclick = () => copyText(activeUpiId(), "UPI ID copied.");
+$("copyOrderUpi").onclick = () => copyText(activeUpiId(), "UPI ID copied.");
+
+$("payFundsUpi").onclick = () => {
+  const amt = Number($("fundAmount").value || 0);
+  const link = buildUpiLink(amt, "Rebely Add Funds");
+  if (!link) return toast("Store owner has not configured UPI ID yet.");
+  if (amt < 1) return toast("Enter a valid amount (minimum ₹1).");
+  location.href = link;
+};
+
+$("fundRequestForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!supabase) {
+    $("fundFeedback").textContent = "Store backend is not configured yet.";
+    return;
+  }
+
+  const name = $("fundName").value.trim();
+  const contact = $("fundContact").value.trim();
+  const amount = Number($("fundAmount").value);
+  const utr = $("fundUtr").value.trim();
+  const note = $("fundNote").value.trim();
+
+  if (amount < 1 || amount > 100000) {
+    $("fundFeedback").textContent = "Enter an amount between ₹1 and ₹1,00,000.";
+    return;
+  }
+
+  $("submitFundButton").disabled = true;
+  $("fundFeedback").textContent = "Submitting payment request...";
+
+  const { data, error } = await supabase.rpc("submit_fund_request", {
+    p_customer_name: name,
+    p_contact: contact,
+    p_amount: amount,
+    p_utr: utr,
+    p_note: note
+  });
+
+  $("submitFundButton").disabled = false;
+
+  if (error) {
+    $("fundFeedback").textContent = "Could not submit request: " + error.message + (
+      /submit_fund_request|function/i.test(error.message || "")
+        ? " (Run updated supabase.sql in Supabase SQL Editor.)"
+        : ""
+    );
+    return;
+  }
+
+  $("fundFeedback").textContent = `Request submitted! Ref: ${data}. The owner will verify your UPI payment soon.`;
+  $("fundRequestForm").reset();
+  $("fundAmount").value = "100";
+  updateFundsUpiPreview();
+  toast("Payment request submitted!");
+});
 
 $("products").addEventListener("click", e => {
   const b = e.target.closest("[data-add]");
@@ -186,7 +463,7 @@ $("closeBag").onclick = closeBag;
 $("shade").onclick = closeBag;
 
 $("checkoutButton").onclick = () => {
-  if (!cart.length) return toast("Your bag is empty.");
+  if (!cart.length) return toast("Your bag is empty. Add a product or tap Add Funds below.");
   if (!supabase) return toast("Store backend is not configured yet.");
   closeBag();
   $("checkoutTotal").textContent = "Order total: " + money(cartTotal());
@@ -223,22 +500,18 @@ $("placeOrder").onclick = async () => {
   renderCart();
   modal("checkoutModal", false);
   $("orderReference").textContent = data;
+  updateOrderUpiPreview();
   modal("orderModal");
 };
 
 $("payUpi").onclick = () => {
   if (!currentOrder) return;
-  if (!UPI_ID || UPI_ID.includes("YOUR-UPI")) {
-    return toast("Store owner has not configured UPI yet.");
-  }
-  location.href = `upi://pay?pa=${encodeURIComponent(UPI_ID)}&pn=${encodeURIComponent(PAYEE_NAME)}&am=${currentOrder.amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent("Rebely " + currentOrder.id)}`;
+  const link = buildUpiLink(currentOrder.amount, `Rebely ${currentOrder.id}`);
+  if (!link) return toast("Store owner has not configured UPI yet.");
+  location.href = link;
 };
 
-$("copyReference").onclick = () => {
-  navigator.clipboard?.writeText(currentOrder?.id || "")
-    .then(() => toast("Reference copied."))
-    .catch(() => toast("Could not copy automatically."));
-};
+$("copyReference").onclick = () => copyText(currentOrder?.id || "", "Reference copied.");
 
 function openDownloads(prefillOrderId = "", prefillContact = "") {
   if (prefillOrderId) $("lookupOrderId").value = prefillOrderId;
@@ -316,9 +589,7 @@ $("lookupOrderForm").addEventListener("submit", async event => {
   const items = Array.isArray(data.items) ? data.items : [];
   const itemsHtml = items.map(item => {
     const links = Array.isArray(item.download_links) ? item.download_links : [];
-    const exp = item.download_expires_at
-      ? new Date(item.download_expires_at)
-      : null;
+    const exp = item.download_expires_at ? new Date(item.download_expires_at) : null;
     const isExpired = exp && exp.getTime() < Date.now();
 
     let linksHtml = "";
@@ -371,5 +642,6 @@ document.querySelectorAll("[data-close]").forEach(b => {
 if (!configured) {
   $("storeMessage").textContent = "Backend setup required. Follow README.md to connect Supabase.";
 } else {
+  loadSiteSettings();
   loadProducts();
 }

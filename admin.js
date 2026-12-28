@@ -12,7 +12,9 @@ const money = n => "₹" + Number(n || 0).toLocaleString("en-IN");
 
 const ALLOWED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const ALLOWED_FILE_EXTS = ["zip", "xml", "aep"];
+const ALLOWED_AUDIO_EXTS = ["mp3", "m4a", "wav", "ogg"];
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
+const MAX_BGM_SIZE = 15 * 1024 * 1024;
 const MAX_PROJECT_FILE_SIZE = 50 * 1024 * 1024;
 
 const configured =
@@ -29,8 +31,10 @@ const supabase = configured
 
 let products = [];
 let orders = [];
+let fundRequests = [];
 let editingFiles = [];
 let pendingFiles = [];
+let currentSettings = { qr_image_url: null, bgm_url: null };
 let authChecking = false;
 
 function msg(id, value) {
@@ -165,7 +169,12 @@ async function checkAdmin() {
 }
 
 async function refresh() {
-  await Promise.all([loadProducts(), loadOrders()]);
+  await Promise.all([
+    loadProducts(),
+    loadOrders(),
+    loadSettings(),
+    loadFundRequests()
+  ]);
 }
 
 async function loadProducts() {
@@ -212,12 +221,26 @@ async function loadOrders() {
     .order("created_at", { ascending: false });
 
   if (error) {
-    console.error(error);
-    toast("Orders: " + error.message);
-    return;
+    // Fallback if order_items doesn't have download_links columns yet
+    if (/download_links|column/i.test(error.message || "")) {
+      const fb = await supabase
+        .from("orders")
+        .select("id,customer_name,contact,total,status,created_at,order_items(id,product_id,product_name,quantity,unit_price)")
+        .order("created_at", { ascending: false });
+      if (fb.error) {
+        toast("Orders: " + fb.error.message);
+        return;
+      }
+      orders = fb.data || [];
+    } else {
+      console.error(error);
+      toast("Orders: " + error.message);
+      return;
+    }
+  } else {
+    orders = data || [];
   }
 
-  orders = data || [];
   $("orderCount").textContent = orders.length;
   $("pendingCount").textContent =
     orders.filter(order => order.status === "pending").length;
@@ -288,6 +311,83 @@ async function loadOrders() {
       </article>
     `;
   }).join("") || "<p class='muted'>No customer orders yet.</p>";
+}
+
+async function loadSettings() {
+  const { data, error } = await supabase
+    .from("site_settings")
+    .select("*")
+    .eq("id", 1)
+    .maybeSingle();
+
+  if (error) {
+    msg("settingsMessage", "Run the updated supabase.sql in Supabase SQL Editor to enable UPI/QR, BGM & News settings.");
+    return;
+  }
+
+  if (data) {
+    currentSettings = data;
+    $("settingUpiId").value = data.upi_id || "";
+    $("settingPayeeName").value = data.payee_name || "Rebely Store";
+    $("settingBgmTitle").value = data.bgm_title || "Rebely BGM";
+    $("settingBgmUrl").value = data.bgm_url || "";
+    $("settingBgmEnabled").checked = Boolean(data.bgm_enabled);
+    $("settingNewsText").value = data.news_text || "";
+    $("settingNewsEnabled").checked = data.news_enabled !== false;
+
+    if (data.qr_image_url) {
+      $("currentQrPreview").src = safeUrl(data.qr_image_url);
+      $("currentQrWrap").hidden = false;
+    } else {
+      $("currentQrWrap").hidden = true;
+    }
+
+    if (data.bgm_url) {
+      $("currentBgmPreview").src = safeUrl(data.bgm_url);
+      $("currentBgmWrap").hidden = false;
+    } else {
+      $("currentBgmWrap").hidden = true;
+    }
+  }
+}
+
+async function loadFundRequests() {
+  const { data, error } = await supabase
+    .from("fund_requests")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    $("adminFundRequests").innerHTML = `<p class="muted">Run updated supabase.sql to enable Add Funds requests.</p>`;
+    return;
+  }
+
+  fundRequests = data || [];
+  $("adminFundRequests").innerHTML = fundRequests.map(req => {
+    const statusSafe = escapeHtml(req.status);
+    return `
+      <article class="order-card">
+        <div class="order-top">
+          <b>${escapeHtml(req.customer_name)} · ${escapeHtml(req.contact)}</b>
+          <b>${money(req.amount)}</b>
+        </div>
+        <p class="order-meta">
+          Ref: ${escapeHtml(req.id)}<br>
+          ${req.utr ? `UTR: <b>${escapeHtml(req.utr)}</b><br>` : ""}
+          ${req.note ? `Note: ${escapeHtml(req.note)}<br>` : ""}
+          ${new Date(req.created_at).toLocaleString()}
+        </p>
+        <div class="order-top">
+          <span class="status-pill status-${statusSafe}">${statusSafe}</span>
+          <select data-fund-status="${escapeHtml(req.id)}">
+            <option value="pending" ${req.status === "pending" ? "selected" : ""}>Pending</option>
+            <option value="approved" ${req.status === "approved" ? "selected" : ""}>Approved</option>
+            <option value="rejected" ${req.status === "rejected" ? "selected" : ""}>Rejected</option>
+          </select>
+        </div>
+      </article>
+    `;
+  }).join("") || "<p class='muted'>No add-funds requests yet.</p>";
 }
 
 async function loadProductFiles(productId) {
@@ -370,7 +470,6 @@ async function generateDownloadLinksForOrder(orderId) {
 
   const items = order.order_items || [];
   const productIds = [...new Set(items.map(item => item.product_id).filter(Boolean))];
-
   if (!productIds.length) return 0;
 
   const { data: files, error: filesError } = await supabase
@@ -427,6 +526,7 @@ async function clearDownloadLinksForOrder(orderId) {
   if (error) throw error;
 }
 
+/* ---------- Auth ---------- */
 $("loginForm").addEventListener("submit", async event => {
   event.preventDefault();
   if (!supabase) {
@@ -461,15 +561,154 @@ $("loginForm").addEventListener("submit", async event => {
 });
 
 $("logoutButton").addEventListener("click", async () => {
-  if (supabase) {
-    await supabase.auth.signOut();
-  }
+  if (supabase) await supabase.auth.signOut();
   showDashboard(false);
   $("loginForm").reset();
   resetForm();
   msg("loginMessage", "Signed out.");
 });
 
+/* ---------- Store Settings (UPI, QR, BGM, News) ---------- */
+$("removeQrBtn").addEventListener("click", async () => {
+  if (!armInlineConfirm($("removeQrBtn"), "Remove QR image", "Confirm?")) return;
+  const { error } = await supabase
+    .from("site_settings")
+    .update({ qr_image_url: null, updated_at: new Date().toISOString() })
+    .eq("id", 1);
+  if (error) {
+    toast("Could not remove QR: " + error.message);
+    return;
+  }
+  currentSettings.qr_image_url = null;
+  $("currentQrWrap").hidden = true;
+  toast("QR image removed.");
+});
+
+$("removeBgmBtn").addEventListener("click", async () => {
+  if (!armInlineConfirm($("removeBgmBtn"), "Remove BGM song", "Confirm?")) return;
+  const { error } = await supabase
+    .from("site_settings")
+    .update({ bgm_url: null, bgm_enabled: false, updated_at: new Date().toISOString() })
+    .eq("id", 1);
+  if (error) {
+    toast("Could not remove BGM: " + error.message);
+    return;
+  }
+  currentSettings.bgm_url = null;
+  $("settingBgmUrl").value = "";
+  $("settingBgmEnabled").checked = false;
+  $("currentBgmWrap").hidden = true;
+  toast("BGM song removed.");
+});
+
+$("settingsForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  $("saveSettingsBtn").disabled = true;
+  msg("settingsMessage", "Saving store settings...");
+
+  try {
+    let qr_image_url = currentSettings.qr_image_url || null;
+    let bgm_url = $("settingBgmUrl").value.trim() || null;
+
+    const qrFile = $("settingQrFile").files[0];
+    if (qrFile) {
+      if (!ALLOWED_IMAGE_TYPES.includes(qrFile.type)) {
+        msg("settingsMessage", "QR scanner image must be PNG, JPG or WEBP.");
+        return;
+      }
+      if (qrFile.size > MAX_IMAGE_SIZE) {
+        msg("settingsMessage", "QR image must be 5 MB or smaller.");
+        return;
+      }
+      msg("settingsMessage", "Uploading UPI QR scanner image...");
+      const ext = getExtension(qrFile.name) || "png";
+      const path = `qr/${crypto.randomUUID()}.${ext}`;
+      const { error: qrErr } = await supabase.storage
+        .from("store-media")
+        .upload(path, qrFile, { upsert: false, contentType: qrFile.type });
+      if (qrErr) {
+        msg("settingsMessage", "QR upload failed: " + qrErr.message);
+        return;
+      }
+      qr_image_url = supabase.storage.from("store-media").getPublicUrl(path).data.publicUrl;
+      $("settingQrFile").value = "";
+    }
+
+    const bgmFile = $("settingBgmFile").files[0];
+    if (bgmFile) {
+      const ext = getExtension(bgmFile.name);
+      if (!ALLOWED_AUDIO_EXTS.includes(ext)) {
+        msg("settingsMessage", "BGM file must be .mp3, .m4a, .wav or .ogg.");
+        return;
+      }
+      if (bgmFile.size > MAX_BGM_SIZE) {
+        msg("settingsMessage", "BGM song must be 15 MB or smaller.");
+        return;
+      }
+      msg("settingsMessage", "Uploading BGM song...");
+      const path = `bgm/${crypto.randomUUID()}.${ext}`;
+      const { error: bgmErr } = await supabase.storage
+        .from("store-media")
+        .upload(path, bgmFile, { upsert: false, contentType: bgmFile.type || "audio/mpeg" });
+      if (bgmErr) {
+        msg("settingsMessage", "BGM upload failed: " + bgmErr.message);
+        return;
+      }
+      bgm_url = supabase.storage.from("store-media").getPublicUrl(path).data.publicUrl;
+      $("settingBgmFile").value = "";
+    }
+
+    const payload = {
+      id: 1,
+      upi_id: $("settingUpiId").value.trim(),
+      payee_name: $("settingPayeeName").value.trim() || "Rebely Store",
+      qr_image_url,
+      bgm_url,
+      bgm_title: $("settingBgmTitle").value.trim() || "Rebely BGM",
+      bgm_enabled: $("settingBgmEnabled").checked,
+      news_text: $("settingNewsText").value.trim(),
+      news_enabled: $("settingNewsEnabled").checked,
+      updated_at: new Date().toISOString()
+    };
+
+    const { error } = await supabase
+      .from("site_settings")
+      .upsert(payload, { onConflict: "id" });
+
+    if (error) {
+      msg("settingsMessage", "Could not save settings: " + error.message);
+      return;
+    }
+
+    toast("Store settings saved!");
+    msg("settingsMessage", "Saved! Refresh the public store to see your new UPI/QR, BGM & News ticker.");
+    await loadSettings();
+  } catch (error) {
+    msg("settingsMessage", error.message || "Could not save settings.");
+  } finally {
+    $("saveSettingsBtn").disabled = false;
+  }
+});
+
+/* ---------- Fund Requests ---------- */
+$("adminFundRequests").addEventListener("change", async event => {
+  const select = event.target.closest("[data-fund-status]");
+  if (!select) return;
+  const id = select.dataset.fundStatus;
+  const status = select.value;
+  const { error } = await supabase
+    .from("fund_requests")
+    .update({ status })
+    .eq("id", id);
+  if (error) {
+    toast(error.message);
+  } else {
+    toast(`Fund request marked ${status}.`);
+  }
+  await loadFundRequests();
+});
+
+/* ---------- Products ---------- */
 $("resetForm").addEventListener("click", () => {
   resetForm();
   msg("productMessage", "");
@@ -540,14 +779,7 @@ $("existingFiles").addEventListener("click", async event => {
     return;
   }
 
-  const { error: storageError } = await supabase.storage
-    .from("product-files")
-    .remove([file.storage_path]);
-
-  if (storageError) {
-    console.warn("Storage cleanup warning:", storageError);
-  }
-
+  await supabase.storage.from("product-files").remove([file.storage_path]);
   toast(`Removed ${file.file_name}.`);
   await loadProductFiles(file.product_id);
   await loadProducts();
@@ -602,10 +834,7 @@ $("adminProducts").addEventListener("click", async event => {
       return;
     }
 
-    if ($("productId").value === productId) {
-      resetForm();
-    }
-
+    if ($("productId").value === productId) resetForm();
     toast("Product deleted.");
     await loadProducts();
   }
@@ -655,11 +884,9 @@ $("productForm").addEventListener("submit", async event => {
         return;
       }
 
-      const { data } = supabase.storage
+      image_url = supabase.storage
         .from("product-images")
-        .getPublicUrl(storagePath);
-
-      image_url = data.publicUrl;
+        .getPublicUrl(storagePath).data.publicUrl;
     }
 
     const payload = { name, category, price, description, active, image_url };
@@ -683,7 +910,6 @@ $("productForm").addEventListener("submit", async event => {
       id = data.id;
     }
 
-    // Upload attached .zip / .xml / .aep project files to private bucket
     if (pendingFiles.length) {
       for (let i = 0; i < pendingFiles.length; i++) {
         const file = pendingFiles[i];
@@ -741,6 +967,7 @@ $("productForm").addEventListener("submit", async event => {
   }
 });
 
+/* ---------- Orders ---------- */
 $("adminOrders").addEventListener("change", async event => {
   const select = event.target.closest("[data-status]");
   if (!select) return;

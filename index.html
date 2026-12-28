@@ -26,7 +26,10 @@
     <small>✦ THE EDITOR'S DROP · DIGITAL GOODS</small>
     <h1>MAKE YOUR<br><em>EDIT</em> HIT<br>DIFFERENT.</h1>
     <p>Anime-inspired assets for creators who refuse to blend in. Find your next PFP, colour grade, shake pack, XML, Nova AEP or ZIP bundle.</p>
-    <a class="button" href="#shop">Explore the store ↗</a>
+    <div class="hero-btns">
+      <a class="button" href="#shop">Explore the store ↗</a>
+      <button class="outline" id="openFundsHero" type="button">₹ Add Funds / UPI Pay</button>
+    </div>
   </div>
   <div class="hero-art">
     <span class="orbit"></span>
@@ -38,7 +41,15 @@
   </div>
 </section>
 
-<div class="ticker">COLOUR CORRECTIONS ✦ SHAKE PRESETS ✦ XML &amp; NOVA AEP ✦ AMV ZIP PACKS ✦ PFPS ✦</div>
+<div id="newsBar" class="news-bar" role="region" aria-label="Store announcements">
+  <span class="news-tag"><span class="news-dot"></span>NEWS</span>
+  <div class="news-viewport">
+    <div id="newsTrack" class="news-track">
+      <span>COLOUR CORRECTIONS ✦ SHAKE PRESETS ✦ XML &amp; NOVA AEP ✦ AMV ZIP PACKS ✦ PFPS ✦</span>
+      <span aria-hidden="true">COLOUR CORRECTIONS ✦ SHAKE PRESETS ✦ XML &amp; NOVA AEP ✦ AMV ZIP PACKS ✦ PFPS ✦</span>
+    </div>
+  </div>
+</div>
 
 <main>
   <section id="shop" class="section">
@@ -76,12 +87,12 @@
       <p>Save your Order Reference after checkout. Once the store owner verifies your UPI payment and marks your order Paid/Delivered, tap <strong>Downloads</strong> at the top of the store and enter your Order Reference + Contact to download your files.</p>
     </details>
     <details>
-      <summary>Is payment verified automatically?</summary>
-      <p>No. UPI opens your payment app, and the owner verifies the payment independently before unlocking your private download links.</p>
+      <summary>How do I pay or add funds?</summary>
+      <p>You can scan the UPI QR code, copy the UPI ID, or tap <strong>Open UPI App</strong> inside checkout or the <strong>Add Funds</strong> button. Always keep your UTR / Order Reference after paying.</p>
     </details>
     <details>
-      <summary>Do download links expire?</summary>
-      <p>Yes, for security your private signed download links stay valid for 7 days. If a link expires, contact the store owner to refresh it.</p>
+      <summary>Is payment verified automatically?</summary>
+      <p>No. UPI opens your payment app, and the owner verifies the payment independently before approving fund requests or unlocking private download links.</p>
     </details>
   </section>
 </main>
@@ -95,6 +106,7 @@
   <div id="cartLines"></div>
   <h3 id="cartTotal">₹0</h3>
   <button id="checkoutButton" class="button wide" type="button">Continue to checkout ↗</button>
+  <button id="openFundsBag" class="outline wide" type="button">₹ Add Funds / Scan UPI QR</button>
 </aside>
 
 <div id="checkoutModal" class="modal">
@@ -116,13 +128,69 @@
     <button class="close" data-close="orderModal" type="button">✕</button>
     <div class="success">✓</div>
     <small class="eyebrow">ORDER REQUEST CREATED</small>
-    <h2>THANK YOU!</h2>
-    <p>Your reference:</p>
+    <h2>PAY &amp; <em>UNLOCK.</em></h2>
+    <p class="muted" style="margin:4px 0">Your reference:</p>
     <strong id="orderReference" class="reference"></strong>
-    <p class="muted">Save this reference. After payment verification, open <strong>Downloads</strong> to grab your XML / AEP / ZIP files.</p>
+    <div id="orderUpiBox" class="upi-box">
+      <small class="eyebrow">SCAN QR OR PAY VIA UPI</small>
+      <img id="orderQrImage" class="upi-qr" alt="UPI QR Scanner" hidden>
+      <div class="upi-id-row">
+        <span id="orderUpiId" class="upi-id-chip">UPI not configured</span>
+        <button id="copyOrderUpi" class="outline tiny" type="button">Copy UPI</button>
+      </div>
+      <p id="orderPayAmount" class="muted" style="margin:6px 0 0"></p>
+    </div>
     <button id="payUpi" class="button wide" type="button">Open UPI app ↗</button>
     <button id="copyReference" class="outline wide" type="button">Copy order reference</button>
     <button id="openDownloadsFromOrder" class="outline wide" type="button">Check order / Downloads</button>
+  </div>
+</div>
+
+<div id="fundsModal" class="modal">
+  <div class="modal-card">
+    <button class="close" data-close="fundsModal" type="button">✕</button>
+    <small class="eyebrow">DIRECT UPI PAYMENT</small>
+    <h2>ADD <em>FUNDS.</em></h2>
+    <p class="muted">Pay directly using the store owner's UPI ID or QR scanner, then submit your payment reference so the owner can verify it.</p>
+
+    <div class="amt-chips" id="fundAmtChips">
+      <button type="button" data-amt="50">₹50</button>
+      <button type="button" data-amt="100">₹100</button>
+      <button type="button" data-amt="200">₹200</button>
+      <button type="button" data-amt="500">₹500</button>
+    </div>
+
+    <label>Amount (INR)
+      <input id="fundAmount" type="number" min="1" max="100000" step="1" value="100" required>
+    </label>
+
+    <div class="upi-box">
+      <small class="eyebrow">SCAN QR OR PAY VIA UPI</small>
+      <img id="fundsQrImage" class="upi-qr" alt="UPI QR Scanner" hidden>
+      <p id="fundsQrFallback" class="muted" style="margin:6px 0">Owner has not set a UPI ID or QR image yet.</p>
+      <div class="upi-id-row">
+        <span id="fundsUpiId" class="upi-id-chip">Not set</span>
+        <button id="copyFundsUpi" class="outline tiny" type="button">Copy UPI</button>
+      </div>
+      <button id="payFundsUpi" class="button wide" type="button" style="margin-top:10px">Open UPI app to pay ↗</button>
+    </div>
+
+    <form id="fundRequestForm">
+      <label>Your name
+        <input id="fundName" placeholder="Your name" required maxlength="100">
+      </label>
+      <label>Contact (Instagram / Discord / WhatsApp / Email)
+        <input id="fundContact" placeholder="@yourhandle or phone" required maxlength="160">
+      </label>
+      <label>UTR / Transaction ID (recommended after paying)
+        <input id="fundUtr" placeholder="12-digit UTR or UPI ref" maxlength="80">
+      </label>
+      <label>Note (optional)
+        <input id="fundNote" placeholder="e.g. For Midnight AMV Pack" maxlength="300">
+      </label>
+      <button id="submitFundButton" class="button wide" type="submit">I've paid — Submit request</button>
+      <p id="fundFeedback" class="muted" role="status" aria-live="polite"></p>
+    </form>
   </div>
 </div>
 
@@ -143,6 +211,17 @@
     </form>
     <div id="lookupResult" class="muted" style="margin-top:12px"></div>
   </div>
+</div>
+
+<!-- Floating BGM Music Player -->
+<div id="bgmPlayer" class="bgm-player" hidden>
+  <button id="bgmToggle" class="bgm-toggle" type="button" aria-label="Play or pause background music">▶</button>
+  <div class="bgm-info">
+    <span id="bgmTitle" class="bgm-title">Rebely BGM</span>
+    <span id="bgmStatus" class="bgm-status">Tap to play</span>
+  </div>
+  <div class="eq" aria-hidden="true"><span></span><span></span><span></span></div>
+  <audio id="bgmAudio" loop preload="none"></audio>
 </div>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>

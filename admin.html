@@ -107,6 +107,72 @@
         </section>
       </div>
 
+      <!-- Site Settings: UPI, QR Scanner, BGM Song, Animated News Ticker -->
+      <section class="admin-card">
+        <small class="eyebrow">STORE SETTINGS</small>
+        <h2>UPI, QR, BGM &amp; <em>NEWS.</em></h2>
+        <form id="settingsForm">
+          <div class="two">
+            <label>UPI ID (for Pay button &amp; auto QR)
+              <input id="settingUpiId" placeholder="yourname@okaxis / yourname@ybl" maxlength="100">
+            </label>
+            <label>Payee Name
+              <input id="settingPayeeName" placeholder="Rebely Store" maxlength="80">
+            </label>
+          </div>
+
+          <div class="two">
+            <div>
+              <label>Upload UPI QR Scanner Image (PNG, JPG, WEBP — max 5 MB)
+                <input id="settingQrFile" type="file" accept="image/png,image/jpeg,image/webp">
+                <span class="helper-text">Optional: upload your own PhonePe / GPay / Paytm QR image. If empty, a live QR is auto-generated from your UPI ID.</span>
+              </label>
+              <div id="currentQrWrap" hidden>
+                <img id="currentQrPreview" class="settings-preview-qr" alt="Current QR Scanner">
+                <button id="removeQrBtn" class="outline tiny danger-btn" type="button" style="margin-top:6px">Remove QR image</button>
+              </div>
+            </div>
+
+            <div>
+              <label>BGM Song Title
+                <input id="settingBgmTitle" placeholder="Midnight Vibe BGM" maxlength="80">
+              </label>
+              <label>Upload BGM Song (.mp3, .m4a, .wav, .ogg — max 15 MB)
+                <input id="settingBgmFile" type="file" accept="audio/mpeg,audio/mp3,audio/mp4,audio/wav,audio/ogg,.mp3,.m4a,.wav,.ogg">
+              </label>
+              <label>Or Paste Direct Song URL (.mp3 / .ogg / .m4a)
+                <input id="settingBgmUrl" placeholder="https://example.com/song.mp3" maxlength="500">
+              </label>
+              <div id="currentBgmWrap" hidden>
+                <audio id="currentBgmPreview" class="settings-audio" controls preload="none"></audio>
+                <button id="removeBgmBtn" class="outline tiny danger-btn" type="button" style="margin-top:6px">Remove BGM song</button>
+              </div>
+              <label class="check-label">
+                <input id="settingBgmEnabled" type="checkbox"> Enable BGM music player on store
+              </label>
+            </div>
+          </div>
+
+          <label>News Ticker Text (scrolling announcement animation)
+            <textarea id="settingNewsText" rows="2" maxlength="500" placeholder="NEW AMV PACK LIVE ✦ 20% OFF ALL XMLS ✦ INSTANT DELIVERY AFTER UPI VERIFY ✦"></textarea>
+          </label>
+          <label class="check-label">
+            <input id="settingNewsEnabled" type="checkbox" checked> Show animated news ticker on store
+          </label>
+
+          <button id="saveSettingsBtn" class="button" type="submit">Save store settings</button>
+          <p id="settingsMessage" class="muted" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <!-- Add Funds / Quick UPI Requests -->
+      <section class="admin-card">
+        <small class="eyebrow">DIRECT PAYMENTS</small>
+        <h2>ADD FUNDS <em>REQUESTS.</em></h2>
+        <p class="muted">Verify every UTR / amount in your UPI/bank app before marking a request <strong>Approved</strong>.</p>
+        <div id="adminFundRequests" class="orders-list"></div>
+      </section>
+
       <section class="admin-card orders-card">
         <small class="eyebrow">CUSTOMER ACTIVITY</small>
         <h2>ORDER <em>MANAGEMENT.</em></h2>
