@@ -25,7 +25,7 @@ The login form no longer hardcodes one email address. You can type any email add
 
    ```sql
    insert into public.profiles (user_id, role)
-   values ('PASTE-USER-UUID-HERE', 'admin')
+   values ('901250ba-5b82-4827-92ba-cddcbf45c8c0', 'admin')
    on conflict (user_id)
    do update set role = 'admin';
    ```
@@ -63,3 +63,7 @@ A Supabase secret key was shared in chat. Do not use it in this project. Rotate/
 
 ## Passwordless admin sign-in
 The admin page uses Supabase email magic links (no password field). In Supabase Dashboard, open Authentication > URL Configuration and add your exact deployed admin page URL to Redirect URLs (for GitHub Pages, include the repository path and `/admin.html`). Admin access is still restricted by `public.profiles.role = 'admin'`; a normal signed-in account cannot access the dashboard. Existing Supabase Auth users only can request a link (`shouldCreateUser: false`).
+
+
+## Admin UUID preconfigured
+The SQL file includes `901250ba-5b82-4827-92ba-cddcbf45c8c0` as the admin Auth user UUID. This only grants access if it exactly matches an existing user in this Supabase project's Authentication → Users list. If it does not, create the intended Auth user and replace the UUID in `supabase.sql` with its actual User UID.
