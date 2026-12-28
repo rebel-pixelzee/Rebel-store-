@@ -160,8 +160,8 @@ async function loadOrders() {
   `).join("") || "<p class='muted'>No customer orders yet.</p>";
 }
 
-// LOGIN: any email can be entered, but the Supabase account
-// must exist and must have the admin role in the database.
+// PASSWORDLESS LOGIN: send a one-time sign-in link to the entered email.
+// The account must already exist and must have role='admin' in public.profiles.
 $("loginForm").addEventListener("submit", async event => {
   event.preventDefault();
 
@@ -171,20 +171,22 @@ $("loginForm").addEventListener("submit", async event => {
   }
 
   const email = $("email").value.trim().toLowerCase();
-  const password = $("password").value;
-
-  if (!email || !password) {
-    msg("loginMessage", "Enter your email and password.");
+  if (!email) {
+    msg("loginMessage", "Enter your email address.");
     return;
   }
 
   $("loginButton").disabled = true;
-  msg("loginMessage", "Signing in...");
+  msg("loginMessage", "Sending secure sign-in link...");
 
   try {
-    const { data, error } = await supabase.auth.signInWithPassword({
+    const { error } = await supabase.auth.signInWithOtp({
       email,
-      password
+      options: {
+        // Supabase must allow this exact site URL under Authentication > URL Configuration.
+        emailRedirectTo: window.location.href.split("#")[0],
+        shouldCreateUser: false
+      }
     });
 
     if (error) {
@@ -192,10 +194,9 @@ $("loginForm").addEventListener("submit", async event => {
       return;
     }
 
-    session = data.session;
-    await checkAdmin();
+    msg("loginMessage", "If this email has an existing account, a secure sign-in link has been sent. Check your inbox and spam folder.");
   } catch (error) {
-    msg("loginMessage", error.message || "Login failed. Please try again.");
+    msg("loginMessage", error.message || "Could not send sign-in link. Please try again.");
   } finally {
     $("loginButton").disabled = false;
   }

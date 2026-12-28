@@ -59,3 +59,7 @@ UPI is only a payment-app handoff. This static website cannot independently veri
 
 ## Security note about the previously shared key
 A Supabase secret key was shared in chat. Do not use it in this project. Rotate/revoke that secret key in Supabase if it is still active.
+
+
+## Passwordless admin sign-in
+The admin page uses Supabase email magic links (no password field). In Supabase Dashboard, open Authentication > URL Configuration and add your exact deployed admin page URL to Redirect URLs (for GitHub Pages, include the repository path and `/admin.html`). Admin access is still restricted by `public.profiles.role = 'admin'`; a normal signed-in account cannot access the dashboard. Existing Supabase Auth users only can request a link (`shouldCreateUser: false`).
