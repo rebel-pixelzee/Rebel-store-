@@ -1,35 +1,47 @@
-# Rebely store 😺
+# Rebely Store 😺 — Online Admin Edition
 
-A responsive, dark-purple neon storefront for anime-inspired digital editing products. Built with plain HTML, CSS and JavaScript, so it can be hosted on GitHub Pages.
+This project is a GitHub Pages storefront connected to Supabase for shared products, image storage, customer order requests and authenticated admin management.
 
-## Included
-- Responsive landing page and product grid
-- PFP, CC, Shake and AMV category filters
-- Search, cart, quantity controls and totals
-- Checkout form and UPI deep-link handoff
-- Sample products and prices you can edit
+## Files
+- `index.html` — public storefront
+- `admin.html` — private admin login and dashboard
+- `app.js`, `admin.js` — storefront/admin logic
+- `config.js` — Supabase public project URL/key and UPI details
+- `styles.css` — responsive dark-purple/neon UI
+- `supabase.sql` — database tables, RPC and Row Level Security policies
 
-## Run locally
-Open `index.html` in a browser. For a more reliable local preview, use VS Code's Live Server extension.
+## 1. Create Supabase project
+1. Create a project at https://supabase.com/.
+2. Open SQL Editor, paste all of `supabase.sql`, and run it.
+3. In Project Settings → API, copy the Project URL and anon/public key.
+4. Open `config.js`, replace `YOUR-PROJECT` and `YOUR_SUPABASE_ANON_KEY`.
+5. Set the store UPI ID and payee name in `config.js`. Do not commit private banking credentials or a service_role key.
 
-## Configure before publishing
-1. Open `script.js`.
-2. Replace `YOUR-UPI-ID@upi` with the UPI ID belonging to the store owner.
-3. Change `payeeName` to the exact payee name customers should see.
-4. Edit the `products` array: names, descriptions, prices and categories.
-5. Add your own support/contact details and a clear delivery, licence and refund policy in `index.html`.
+## 2. Create your admin account
+1. In Supabase Authentication → Providers, keep Email enabled.
+2. In Authentication → Users, create/invite your own admin email account and set a strong unique password. Disable public sign-ups in Auth settings if you do not need customer accounts.
+3. Copy that user's UUID from the Users page.
+4. In SQL Editor run this, replacing the UUID:
+   `insert into public.profiles(user_id,role) values ('PASTE-ADMIN-USER-UUID','admin') on conflict (user_id) do update set role='admin';`
+5. Open `https://YOUR-GITHUB-USERNAME.github.io/YOUR-REPO/admin.html` and sign in.
 
-**Payment limitation:** This is a static storefront. The UPI button opens a UPI app with the amount and payee details; it does not verify payment, create a trusted order record, or automatically deliver files. The customer can copy an order summary. Verify payments in your own UPI app/bank account before delivering anything. Never ask customers for their UPI PIN or OTP. For automatic verification and secure delivery, add a trusted payment provider and a backend/serverless function; do not put secret API keys in this repository.
+The admin URL is intentionally not a security boundary. Authentication plus database RLS is the security boundary. Do not rely on a hidden URL or a client-side password.
 
-## Publish with GitHub Pages
-1. Create a GitHub repository, e.g. `rebely-store`.
-2. Upload `index.html`, `styles.css`, `script.js` and `README.md` to the repository root.
-3. Open **Settings → Pages**.
-4. Under **Build and deployment**, choose **Deploy from a branch**.
-5. Select branch **main** and folder **/(root)**, then Save.
-6. Wait for the Pages deployment. Your site URL will appear in the Pages section.
+## 3. Publish on GitHub Pages
+Upload all files to the repository root, commit to `main`, then Settings → Pages → Deploy from a branch → `main` → `/(root)`. Wait for the Pages deployment to finish. Open the published URL.
 
-## Important
-- Only sell assets you created or have permission/licences to distribute.
-- Use original artwork or properly licensed previews; do not assume anime screenshots, characters, music or other fan content are cleared for commercial resale.
-- Add terms, privacy information and a contact method before accepting real orders.
+## 4. How it works
+- Everyone can read active products.
+- Only an authenticated user with `profiles.role='admin'` can add/edit/delete products, upload images, read orders and update order status.
+- Customer checkout calls the `place_order` database function. It calculates prices from the database and creates a pending order.
+- Orders and products are shared across devices because they live in Supabase.
+- Product preview images are stored in the public `product-images` bucket; only admins can upload/manage them.
+
+## Payment and order safety
+UPI is a payment-app handoff only. This static website cannot verify payment. Check your bank/UPI app independently before changing an order to `paid` or `delivered`. Never ask customers for UPI PIN, OTP or banking passwords. Automatic payment confirmation needs a payment provider and a trusted server-side webhook/backend; never put secret keys in GitHub.
+
+## Important deployment notes
+- GitHub Pages is static hosting; Supabase is the backend.
+- The anon/public key is designed to be used in a browser when Row Level Security is correctly enabled. Never expose the Supabase `service_role` key.
+- Add rate limiting / CAPTCHA / spam protection before accepting significant public traffic. Consider collecting only the minimum customer information needed and publish clear privacy, refund and delivery terms.
+- Only sell assets you created or are licensed to distribute.
