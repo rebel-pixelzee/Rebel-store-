@@ -93,3 +93,13 @@ The app uses `shouldCreateUser: false`: arbitrary phone numbers cannot self-regi
 The admin screen accepts username `itzrebel` as an alias for the existing Supabase Auth account `gwrebel07@gmail.com`. The password is validated by Supabase Auth and is deliberately not embedded in public JavaScript. In Supabase Authentication → Users, set/reset the password for that email account to the password you choose, then use username `itzrebel` on the admin page. The account must still have `role = 'admin'` in `public.profiles`; the server-side `is_admin()` check remains enabled. If a different email is the intended admin account, change `ADMIN_AUTH_EMAIL` in `admin.js` to that exact Auth email.
 
 Do not store a plaintext password in `admin.js`, HTML, or GitHub: anyone can view those files. Because the password was pasted into a chat, it is safer to choose a new password in Supabase before using the live site.
+
+
+## Demo-only username/password login (no Supabase Auth)
+The admin page uses a front-end-only demo gate:
+- Username: `itzrebel`
+- Password: `vhuo5626`
+
+This does NOT use Supabase Auth. It is NOT secure: anyone can inspect the public `admin.js` file and read the credentials. Do not use this for a live store or real customer/order data.
+
+Supabase is still used for database/storage requests with the public publishable key. Existing Row Level Security (RLS) policies remain active. If your policies require an authenticated admin, product/order management actions will be denied; do NOT disable RLS or expose a Supabase secret/service-role key in browser code. For a real live admin panel, use Supabase Auth or a server-side/Edge Function authentication layer.

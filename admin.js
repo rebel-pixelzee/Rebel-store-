@@ -12,10 +12,9 @@ const supabase = configured
   ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
   : null;
 
-let session = null;
+let demoLoggedIn = false;
 let products = [];
 let orders = [];
-let checkingAdmin = false;
 
 function msg(id, value) {
   $(id).textContent = value;
@@ -46,37 +45,15 @@ function showDashboard(show) {
 }
 
 async function checkAdmin() {
-  if (checkingAdmin) return;
-  checkingAdmin = true;
-
-  try {
-    if (!session) {
-      showDashboard(false);
-      return;
-    }
-
-    // Access is granted by the server-side profiles.role value,
-    // not by a hardcoded email address in this browser file.
-    const { data, error } = await supabase.rpc("is_admin");
-
-    if (error || data !== true) {
-      await supabase.auth.signOut();
-      session = null;
-      showDashboard(false);
-      msg(
-        "loginMessage",
-        "This account signed in, but it is not an admin. Add this user's UUID to public.profiles with role = admin."
-      );
-      return;
-    }
-
-    $("adminEmail").textContent = session.user.phone || session.user.email || "Admin account";
-    msg("loginMessage", "");
-    showDashboard(true);
-    await refresh();
-  } finally {
-    checkingAdmin = false;
+  if (!demoLoggedIn) {
+    showDashboard(false);
+    return;
   }
+
+  $("adminEmail").textContent = "Demo session · itzrebel";
+  msg("loginMessage", "");
+  showDashboard(true);
+  await refresh();
 }
 
 async function refresh() {
@@ -160,60 +137,39 @@ async function loadOrders() {
   `).join("") || "<p class='muted'>No customer orders yet.</p>";
 }
 
-// Username is an alias for the existing Supabase Auth admin email.
-// The password is checked by Supabase Auth; it is NOT stored in this public file.
-const ADMIN_USERNAME = "itzrebel";
-const ADMIN_AUTH_EMAIL = "gwrebel07@gmail.com";
+// DEMO-ONLY LOCAL LOGIN.
+// This is a front-end demo gate, NOT secure authentication.
+// Anyone can inspect public JavaScript and discover these credentials.
+const DEMO_USERNAME = "itzrebel";
+const DEMO_PASSWORD = "vhuo5626";
 
 $("loginForm").addEventListener("submit", async event => {
   event.preventDefault();
-  if (!supabase) {
-    msg("loginMessage", "Supabase is not configured. Check config.js.");
-    return;
-  }
 
   const username = $("username").value.trim();
   const password = $("password").value;
-  if (username !== ADMIN_USERNAME) {
+
+  if (username !== DEMO_USERNAME || password !== DEMO_PASSWORD) {
     msg("loginMessage", "Incorrect username or password.");
     return;
   }
-  if (!password) {
-    msg("loginMessage", "Enter your password.");
-    return;
-  }
 
+  demoLoggedIn = true;
   $("loginButton").disabled = true;
-  msg("loginMessage", "Signing in securely...");
+  msg("loginMessage", "Opening demo dashboard...");
   try {
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: ADMIN_AUTH_EMAIL,
-      password
-    });
-    if (error) {
-      msg("loginMessage", error.message);
-      return;
-    }
-    session = data.session;
     await checkAdmin();
   } catch (error) {
-    msg("loginMessage", error.message || "Could not sign in.");
+    msg("loginMessage", error.message || "Could not open dashboard.");
   } finally {
     $("loginButton").disabled = false;
   }
 });
 
-$("logoutButton").addEventListener("click", async () => {
-  if (!supabase) return;
-
-  const { error } = await supabase.auth.signOut();
-  if (error) {
-    toast(error.message);
-    return;
-  }
-
-  session = null;
+$("logoutButton").addEventListener("click", () => {
+  demoLoggedIn = false;
   showDashboard(false);
+  $("loginForm").reset();
   msg("loginMessage", "Signed out.");
 });
 
@@ -358,32 +314,13 @@ $("adminOrders").addEventListener("change", async event => {
   await loadOrders();
 });
 
-async function initialize() {
+function initialize() {
   if (!configured) {
     msg("loginMessage", "Setup required: check the Supabase URL and publishable key in config.js.");
     return;
   }
-
-  const { data, error } = await supabase.auth.getSession();
-
-  if (error) {
-    msg("loginMessage", error.message);
-    return;
-  }
-
-  session = data.session;
-  await checkAdmin();
-
-  // Supabase recommends keeping auth-state callbacks free of other Supabase
-  // calls; schedule the admin check after the callback returns.
-  supabase.auth.onAuthStateChange((_event, newSession) => {
-    session = newSession;
-    if (!newSession) {
-      showDashboard(false);
-    } else {
-      setTimeout(() => checkAdmin(), 0);
-    }
-  });
+  showDashboard(false);
+  msg("loginMessage", "Demo login ready.");
 }
 
 initialize();
