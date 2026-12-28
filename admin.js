@@ -34,7 +34,9 @@ let orders = [];
 let fundRequests = [];
 let editingFiles = [];
 let pendingFiles = [];
+let orderFilter = "all";
 let currentSettings = { qr_image_url: null, bgm_url: null };
+let health = { products: null, files: null, settings: null, funds: null, upi: null };
 let authChecking = false;
 
 function msg(id, value) {
@@ -90,6 +92,22 @@ function renderFormatBadges(formats) {
     const clean = String(ext).toLowerCase().replace(/[^a-z0-9]/g, "");
     return `<span class="fmt-badge fmt-${escapeHtml(clean)}">${escapeHtml(clean.toUpperCase())}</span>`;
   }).join(" ");
+}
+
+function renderHealthBar() {
+  const pill = (label, state) => {
+    if (state === null) return `<span class="health-pill">… ${label}</span>`;
+    if (state === "ok") return `<span class="health-pill ok">✓ ${label}</span>`;
+    if (state === "warn") return `<span class="health-pill warn">! ${label}</span>`;
+    return `<span class="health-pill bad">✗ ${label}</span>`;
+  };
+  $("healthRow").innerHTML = [
+    pill("Products DB", health.products),
+    pill("Project Files (ZIP/XML/AEP)", health.files),
+    pill("Store Settings", health.settings),
+    pill("Fund Requests", health.funds),
+    pill("UPI / QR Ready", health.upi)
+  ].join("");
 }
 
 function showDashboard(show) {
@@ -162,10 +180,17 @@ async function checkAdmin() {
     $("adminEmail").textContent = `Signed in · ${user.email || user.id}`;
     msg("loginMessage", "");
     showDashboard(true);
+    renderHealthBar();
     await refresh();
   } finally {
     authChecking = false;
   }
+}
+
+async function checkProjectFilesTableHealth() {
+  const { error } = await supabase.from("product_files").select("id").limit(1);
+  health.files = error ? "bad" : "ok";
+  renderHealthBar();
 }
 
 async function refresh() {
@@ -173,28 +198,21 @@ async function refresh() {
     loadProducts(),
     loadOrders(),
     loadSettings(),
-    loadFundRequests()
+    loadFundRequests(),
+    checkProjectFilesTableHealth()
   ]);
 }
 
-async function loadProducts() {
-  const { data, error } = await supabase
-    .from("products")
-    .select("*")
-    .order("created_at", { ascending: false });
+function renderProducts() {
+  const q = ($("adminProductSearch")?.value || "").trim().toLowerCase();
+  const list = products.filter(p =>
+    !q || `${p.name} ${p.category} ${p.description} ${(p.file_formats || []).join(" ")}`.toLowerCase().includes(q)
+  );
 
-  if (error) {
-    toast("Products: " + error.message);
-    return;
-  }
-
-  products = data || [];
-  $("productCount").textContent = products.length;
-
-  $("adminProducts").innerHTML = products.map(product => `
+  $("adminProducts").innerHTML = list.map(product => `
     <div class="admin-row">
       ${product.image_url
-        ? `<img src="${escapeHtml(safeUrl(product.image_url))}" alt="">`
+        ? `<img src="${escapeHtml(safeUrl(product.image_url))}" alt="" loading="lazy">`
         : ""}
       <div style="flex:1;min-width:0">
         <b>${escapeHtml(product.name)}</b>
@@ -207,44 +225,44 @@ async function loadProducts() {
           : `<div class="order-meta">No project files attached</div>`}
       </div>
       <div class="row-actions">
+        <button class="outline tiny" data-toggle-active="${escapeHtml(product.id)}" type="button">${product.active ? "Hide" : "Show"}</button>
         <button class="outline tiny" data-edit="${escapeHtml(product.id)}" type="button">Edit</button>
         <button class="outline tiny danger-btn" data-delete="${escapeHtml(product.id)}" type="button">Delete</button>
       </div>
     </div>
-  `).join("") || "<p class='muted'>No products yet. Add your first drop.</p>";
+  `).join("") || "<p class='muted'>No matching products yet.</p>";
 }
 
-async function loadOrders() {
+async function loadProducts() {
   const { data, error } = await supabase
-    .from("orders")
-    .select("id,customer_name,contact,total,status,created_at,order_items(id,product_id,product_name,quantity,unit_price,download_links,download_expires_at)")
+    .from("products")
+    .select("*")
     .order("created_at", { ascending: false });
 
   if (error) {
-    if (/download_links|column/i.test(error.message || "")) {
-      const fb = await supabase
-        .from("orders")
-        .select("id,customer_name,contact,total,status,created_at,order_items(id,product_id,product_name,quantity,unit_price)")
-        .order("created_at", { ascending: false });
-      if (fb.error) {
-        toast("Orders: " + fb.error.message);
-        return;
-      }
-      orders = fb.data || [];
-    } else {
-      console.error(error);
-      toast("Orders: " + error.message);
-      return;
-    }
-  } else {
-    orders = data || [];
+    health.products = "bad";
+    renderHealthBar();
+    toast("Products: " + error.message);
+    return;
   }
 
-  $("orderCount").textContent = orders.length;
-  $("pendingCount").textContent =
-    orders.filter(order => order.status === "pending").length;
+  health.products = "ok";
+  renderHealthBar();
+  products = data || [];
+  $("productCount").textContent = products.length;
+  renderProducts();
+}
 
-  $("adminOrders").innerHTML = orders.map(order => {
+function renderOrders() {
+  const q = ($("orderSearch")?.value || "").trim().toLowerCase();
+  const list = orders.filter(order => {
+    const matchStatus = orderFilter === "all" || order.status === orderFilter;
+    const itemNames = (order.order_items || []).map(i => i.product_name).join(" ");
+    const hay = `${order.id} ${order.customer_name} ${order.contact} ${itemNames}`.toLowerCase();
+    return matchStatus && (!q || hay.includes(q));
+  });
+
+  $("adminOrders").innerHTML = list.map(order => {
     const statusSafe = escapeHtml(order.status);
     const items = order.order_items || [];
     const allLinks = items.flatMap(item =>
@@ -315,7 +333,42 @@ async function loadOrders() {
         ${linksBox}
       </article>
     `;
-  }).join("") || "<p class='muted'>No customer orders yet.</p>";
+  }).join("") || "<p class='muted'>No matching orders.</p>";
+}
+
+async function loadOrders() {
+  const { data, error } = await supabase
+    .from("orders")
+    .select("id,customer_name,contact,total,status,created_at,order_items(id,product_id,product_name,quantity,unit_price,download_links,download_expires_at)")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    if (/download_links|column/i.test(error.message || "")) {
+      const fb = await supabase
+        .from("orders")
+        .select("id,customer_name,contact,total,status,created_at,order_items(id,product_id,product_name,quantity,unit_price)")
+        .order("created_at", { ascending: false });
+      if (fb.error) {
+        toast("Orders: " + fb.error.message);
+        return;
+      }
+      orders = fb.data || [];
+    } else {
+      console.error(error);
+      toast("Orders: " + error.message);
+      return;
+    }
+  } else {
+    orders = data || [];
+  }
+
+  $("orderCount").textContent = orders.length;
+  $("pendingCount").textContent = orders.filter(order => order.status === "pending").length;
+  const revenue = orders
+    .filter(o => o.status === "paid" || o.status === "delivered")
+    .reduce((sum, o) => sum + Number(o.total || 0), 0);
+  $("revenueTotal").textContent = money(revenue);
+  renderOrders();
 }
 
 async function loadSettings() {
@@ -326,12 +379,17 @@ async function loadSettings() {
     .maybeSingle();
 
   if (error) {
+    health.settings = "bad";
+    health.upi = "bad";
+    renderHealthBar();
     msg("settingsMessage", "Run the full supabase.sql in Supabase SQL Editor first to enable UPI/QR, BGM & News settings.");
     return;
   }
 
+  health.settings = "ok";
   if (data) {
     currentSettings = data;
+    health.upi = (data.upi_id && !data.upi_id.includes("YOUR-UPI")) || data.qr_image_url ? "ok" : "warn";
     $("settingUpiId").value = data.upi_id || "";
     $("settingPayeeName").value = data.payee_name || "Rebely Store";
     $("settingBgmTitle").value = data.bgm_title || "Rebely BGM";
@@ -353,7 +411,10 @@ async function loadSettings() {
     } else {
       $("currentBgmWrap").hidden = true;
     }
+  } else {
+    health.upi = "warn";
   }
+  renderHealthBar();
 }
 
 async function loadFundRequests() {
@@ -363,10 +424,14 @@ async function loadFundRequests() {
     .order("created_at", { ascending: false });
 
   if (error) {
+    health.funds = "bad";
+    renderHealthBar();
     $("adminFundRequests").innerHTML = `<p class="muted">Run updated supabase.sql to enable Add Funds requests.</p>`;
     return;
   }
 
+  health.funds = "ok";
+  renderHealthBar();
   fundRequests = data || [];
   $("adminFundRequests").innerHTML = fundRequests.map(req => {
     const statusSafe = escapeHtml(req.status);
@@ -551,7 +616,7 @@ async function updateOrderStatus(orderId, newStatus) {
   await loadOrders();
 }
 
-/* ---------- Auth ---------- */
+/* ---------- Auth & Header ---------- */
 $("loginForm").addEventListener("submit", async event => {
   event.preventDefault();
   if (!supabase) {
@@ -593,16 +658,38 @@ $("logoutButton").addEventListener("click", async () => {
   msg("loginMessage", "Signed out.");
 });
 
+$("refreshAllBtn").addEventListener("click", async () => {
+  $("refreshAllBtn").disabled = true;
+  await refresh();
+  $("refreshAllBtn").disabled = false;
+  toast("Dashboard refreshed ✓");
+});
+
+$("copyStoreLinkBtn").addEventListener("click", () => {
+  const storeUrl = new URL("index.html", location.href).href;
+  navigator.clipboard?.writeText(storeUrl)
+    .then(() => toast("Store link copied ✓"))
+    .catch(() => toast(storeUrl));
+});
+
+/* ---------- Filters & Search ---------- */
+$("orderFilters").addEventListener("click", event => {
+  const btn = event.target.closest("[data-ostatus]");
+  if (!btn) return;
+  orderFilter = btn.dataset.ostatus;
+  document.querySelectorAll("#orderFilters [data-ostatus]").forEach(b => b.classList.toggle("active", b === btn));
+  renderOrders();
+});
+
+$("orderSearch").addEventListener("input", renderOrders);
+$("adminProductSearch").addEventListener("input", renderProducts);
+
 /* ---------- Auto-enable BGM when file selected or URL pasted ---------- */
 $("settingBgmFile").addEventListener("change", () => {
-  if ($("settingBgmFile").files[0]) {
-    $("settingBgmEnabled").checked = true;
-  }
+  if ($("settingBgmFile").files[0]) $("settingBgmEnabled").checked = true;
 });
 $("settingBgmUrl").addEventListener("input", () => {
-  if ($("settingBgmUrl").value.trim().startsWith("http")) {
-    $("settingBgmEnabled").checked = true;
-  }
+  if ($("settingBgmUrl").value.trim().startsWith("http")) $("settingBgmEnabled").checked = true;
 });
 
 /* ---------- Store Settings (UPI, QR, BGM, News) ---------- */
@@ -619,6 +706,7 @@ $("removeQrBtn").addEventListener("click", async () => {
   currentSettings.qr_image_url = null;
   $("currentQrWrap").hidden = true;
   toast("QR image removed.");
+  await loadSettings();
 });
 
 $("removeBgmBtn").addEventListener("click", async () => {
@@ -664,7 +752,7 @@ $("settingsForm").addEventListener("submit", async event => {
         .from("store-media")
         .upload(path, qrFile, { upsert: false, contentType: qrFile.type });
       if (qrErr) {
-        msg("settingsMessage", "QR upload failed: " + qrErr.message + " (Make sure full supabase.sql was run!)");
+        msg("settingsMessage", "QR upload failed: " + qrErr.message + " (Run full supabase.sql!)");
         return;
       }
       qr_image_url = supabase.storage.from("store-media").getPublicUrl(path).data.publicUrl;
@@ -688,7 +776,7 @@ $("settingsForm").addEventListener("submit", async event => {
         .from("store-media")
         .upload(path, bgmFile, { upsert: false, contentType: bgmFile.type || "audio/mpeg" });
       if (bgmErr) {
-        msg("settingsMessage", "BGM upload failed: " + bgmErr.message + " (Make sure full supabase.sql was run!)");
+        msg("settingsMessage", "BGM upload failed: " + bgmErr.message + " (Run full supabase.sql!)");
         return;
       }
       bgm_url = supabase.storage.from("store-media").getPublicUrl(path).data.publicUrl;
@@ -718,7 +806,7 @@ $("settingsForm").addEventListener("submit", async event => {
       return;
     }
 
-    toast("Store settings saved!");
+    toast("Store settings saved ✓");
     msg("settingsMessage", "Saved! Open or refresh the store to see your live UPI/QR, BGM song & top news headline.");
     await loadSettings();
   } catch (error) {
@@ -738,11 +826,8 @@ $("adminFundRequests").addEventListener("change", async event => {
     .from("fund_requests")
     .update({ status })
     .eq("id", id);
-  if (error) {
-    toast(error.message);
-  } else {
-    toast(`Fund request marked ${status}.`);
-  }
+  if (error) toast(error.message);
+  else toast(`Fund request marked ${status}.`);
   await loadFundRequests();
 });
 
@@ -824,9 +909,25 @@ $("existingFiles").addEventListener("click", async event => {
 });
 
 $("adminProducts").addEventListener("click", async event => {
-  const editButton = event.target.closest("[data-edit]");
-  const deleteButton = event.target.closest("[data-delete]");
+  const toggleBtn = event.target.closest("[data-toggle-active]");
+  if (toggleBtn) {
+    const product = products.find(item => item.id === toggleBtn.dataset.toggleActive);
+    if (!product) return;
+    toggleBtn.disabled = true;
+    const { error } = await supabase
+      .from("products")
+      .update({ active: !product.active })
+      .eq("id", product.id);
+    toggleBtn.disabled = false;
+    if (error) toast(error.message);
+    else {
+      toast(product.active ? "Product hidden from store." : "Product visible in store.");
+      await loadProducts();
+    }
+    return;
+  }
 
+  const editButton = event.target.closest("[data-edit]");
   if (editButton) {
     const product = products.find(item => item.id === editButton.dataset.edit);
     if (!product) return;
@@ -844,8 +945,10 @@ $("adminProducts").addEventListener("click", async event => {
     msg("productMessage", "");
     await loadProductFiles(product.id);
     $("productsSection").scrollIntoView({ behavior: "smooth" });
+    return;
   }
 
+  const deleteButton = event.target.closest("[data-delete]");
   if (deleteButton) {
     if (!armInlineConfirm(deleteButton, "Delete", "Confirm?")) return;
 

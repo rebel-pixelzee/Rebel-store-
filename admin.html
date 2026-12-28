@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#07040e">
   <title>Rebely Control Center</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body class="admin-body">
@@ -39,7 +41,11 @@
           <h1>CONTROL <em>CENTER.</em></h1>
           <p class="muted" id="adminEmail"></p>
         </div>
-        <button id="logoutButton" class="outline" type="button">Log out</button>
+        <div class="head-actions">
+          <button id="refreshAllBtn" class="outline" type="button">↻ Refresh</button>
+          <button id="copyStoreLinkBtn" class="outline" type="button">Copy store link</button>
+          <button id="logoutButton" class="outline" type="button">Log out</button>
+        </div>
       </div>
 
       <div class="admin-nav-chips">
@@ -49,21 +55,32 @@
         <a href="#fundsSection">Fund Requests</a>
       </div>
 
+      <div id="healthRow" class="health-row" aria-label="System setup status"></div>
+
       <div class="stats">
         <div class="stat"><small>PRODUCTS</small><strong id="productCount">0</strong></div>
         <div class="stat"><small>ORDERS</small><strong id="orderCount">0</strong></div>
         <div class="stat"><small>PENDING</small><strong id="pendingCount">0</strong></div>
+        <div class="stat"><small>REVENUE</small><strong id="revenueTotal">₹0</strong></div>
       </div>
 
-      <!-- Orders first so accepting payments & unlocking ZIP/XML/AEP is 1 tap -->
       <section id="ordersSection" class="admin-card orders-card">
         <small class="eyebrow">CUSTOMER ACTIVITY</small>
         <h2>ORDER <em>MANAGEMENT.</em></h2>
         <p class="muted">Tap <strong>✓ Accept Payment &amp; Send Files</strong> after verifying UPI payment. The buyer's screen unlocks their private <strong>.zip / .xml / .aep</strong> download links automatically!</p>
+        <div class="toolbar-inline">
+          <div id="orderFilters" class="filters">
+            <button class="active" data-ostatus="all" type="button">All</button>
+            <button data-ostatus="pending" type="button">Pending</button>
+            <button data-ostatus="paid" type="button">Paid</button>
+            <button data-ostatus="delivered" type="button">Delivered</button>
+            <button data-ostatus="cancelled" type="button">Cancelled</button>
+          </div>
+          <input id="orderSearch" placeholder="⌕ Search name, contact, ref...">
+        </div>
         <div id="adminOrders" class="orders-list"></div>
       </section>
 
-      <!-- Site Settings: UPI, QR Scanner, BGM Song, Animated News Ticker -->
       <section id="settingsSection" class="admin-card">
         <small class="eyebrow">STORE SETTINGS</small>
         <h2>UPI, QR, BGM &amp; <em>NEWS.</em></h2>
@@ -177,11 +194,13 @@
         <section class="admin-card">
           <small class="eyebrow">LIVE CATALOGUE</small>
           <h2>YOUR <em>PRODUCTS.</em></h2>
+          <div class="toolbar-inline" style="margin-top:0">
+            <input id="adminProductSearch" placeholder="⌕ Search products..." style="max-width:none">
+          </div>
           <div id="adminProducts" class="admin-list"></div>
         </section>
       </div>
 
-      <!-- Add Funds / Quick UPI Requests -->
       <section id="fundsSection" class="admin-card">
         <small class="eyebrow">DIRECT PAYMENTS</small>
         <h2>ADD FUNDS <em>REQUESTS.</em></h2>

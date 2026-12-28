@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#07040e">
   <title>Rebely Store 😺</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -48,6 +50,11 @@
       <a class="button" href="#shop">Explore the store ↗</a>
       <button class="outline" id="openFundsHero" type="button">₹ Add Funds / UPI Pay</button>
     </div>
+    <div class="trust-row">
+      <span class="trust-chip">⚡ Auto-Unlock Files</span>
+      <span class="trust-chip">🔒 Private ZIP / XML / AEP</span>
+      <span class="trust-chip">📲 UPI &amp; QR Ready</span>
+    </div>
   </div>
   <div class="hero-art">
     <span class="orbit"></span>
@@ -72,7 +79,15 @@
         <button data-cat="amv" type="button">AMV packs</button>
         <button data-cat="effects" type="button">Effects</button>
       </div>
-      <input id="search" placeholder="⌕ Search assets...">
+      <div class="shop-right">
+        <input id="search" placeholder="⌕ Search assets...">
+        <select id="sortSelect" aria-label="Sort products">
+          <option value="newest">Newest</option>
+          <option value="price-asc">Price: Low → High</option>
+          <option value="price-desc">Price: High → Low</option>
+          <option value="files">With Project Files</option>
+        </select>
+      </div>
     </div>
     <p id="storeMessage" class="muted"></p>
     <div id="products" class="product-grid"></div>
@@ -117,6 +132,23 @@
   <button id="openFundsBag" class="outline wide" type="button">₹ Add Funds / Scan UPI QR</button>
 </aside>
 
+<!-- Product Detail Preview Modal -->
+<div id="productModal" class="modal">
+  <div class="modal-card">
+    <button class="close" data-close="productModal" type="button">✕</button>
+    <small id="pmCategory" class="eyebrow">DROP</small>
+    <h2 id="pmTitle">Product</h2>
+    <img id="pmImage" class="product-modal-img" alt="" hidden>
+    <div id="pmFormats" class="format-badges"></div>
+    <p id="pmDesc" class="muted"></p>
+    <p id="pmPrice" class="total"></p>
+    <div class="two">
+      <button id="pmAdd" class="outline" type="button">＋ Add to bag</button>
+      <button id="pmBuyNow" class="button" type="button">Buy now ↗</button>
+    </div>
+  </div>
+</div>
+
 <div id="checkoutModal" class="modal">
   <div class="modal-card">
     <button class="close" data-close="checkoutModal" type="button">✕</button>
@@ -140,7 +172,6 @@
     <p class="muted" style="margin:4px 0">Your reference:</p>
     <strong id="orderReference" class="reference"></strong>
 
-    <!-- Pending payment view -->
     <div id="orderPendingSection">
       <div id="orderUpiBox" class="upi-box">
         <small class="eyebrow">SCAN QR OR PAY VIA UPI</small>
@@ -158,7 +189,6 @@
       <button id="copyReference" class="outline wide" type="button">Copy order reference</button>
     </div>
 
-    <!-- Auto-unlocked direct download view -->
     <div id="orderUnlockedSection" hidden>
       <div id="orderDirectDownloads" style="margin:12px 0;text-align:left"></div>
       <button id="copyReferenceUnlocked" class="outline wide" type="button">Copy order reference</button>
@@ -219,7 +249,11 @@
     <button class="close" data-close="downloadsModal" type="button">✕</button>
     <small class="eyebrow">SECURE DELIVERY</small>
     <h2>MY <em>DOWNLOADS.</em></h2>
-    <p class="muted">Enter your Order Reference and the exact Contact you used at checkout to access your purchased <strong>.zip</strong>, <strong>.xml</strong> or <strong>.aep</strong> files.</p>
+    <p class="muted">Enter your Order Reference and exact Contact to unlock your purchased <strong>.zip</strong>, <strong>.xml</strong> or <strong>.aep</strong> files.</p>
+    <div id="recentOrdersWrap" hidden>
+      <small class="eyebrow">YOUR RECENT ORDERS</small>
+      <div id="recentOrders" class="recent-orders"></div>
+    </div>
     <form id="lookupOrderForm">
       <label>Order Reference
         <input id="lookupOrderId" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" required>
@@ -241,6 +275,7 @@
     <span id="bgmStatus" class="bgm-status">Tap to play</span>
   </div>
   <div class="eq" aria-hidden="true"><span></span><span></span><span></span></div>
+  <button id="bgmMute" class="bgm-mute" type="button" aria-label="Mute or unmute music">🔊</button>
   <audio id="bgmAudio" loop preload="metadata"></audio>
 </div>
 

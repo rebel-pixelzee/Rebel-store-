@@ -4,6 +4,8 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY, UPI_ID, PAYEE_NAME } from "./config.js
 const $ = id => document.getElementById(id);
 const money = n => "₹" + Number(n || 0).toLocaleString("en-IN");
 const LAST_ORDER_KEY = "rebely_last_order_v1";
+const ORDERS_HISTORY_KEY = "rebely_orders_history_v1";
+const BGM_MUTED_KEY = "rebely_bgm_muted_v1";
 
 const configured =
   typeof SUPABASE_URL === "string" &&
@@ -20,8 +22,11 @@ const supabase = configured
 let products = [];
 let cart = [];
 let currentOrder = null;
+let selectedProduct = null;
 let category = "all";
+let sortBy = "newest";
 let pollTimer = null;
+let searchTimer = null;
 let bgmUserPaused = false;
 let bgmUnlockAttached = false;
 
@@ -47,9 +52,7 @@ function toast(s) {
 
 function modal(id, on = true) {
   $(id).classList.toggle("show", on);
-  if (id === "orderModal" && !on) {
-    stopOrderPolling();
-  }
+  if (id === "orderModal" && !on) stopOrderPolling();
 }
 
 function escapeHtml(v) {
@@ -92,28 +95,54 @@ function isUuid(value) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
 
-function saveLastOrder(order) {
+/* ---------- Order History (localStorage) ---------- */
+function readOrderHistory() {
   try {
-    localStorage.setItem(LAST_ORDER_KEY, JSON.stringify({
-      id: order.id,
-      contact: order.contact,
-      amount: order.amount || 0
-    }));
-  } catch {}
-}
-
-function readLastOrder() {
-  try {
-    const raw = localStorage.getItem(LAST_ORDER_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed?.id && isUuid(parsed.id) && parsed?.contact) return parsed;
-    return null;
+    const list = JSON.parse(localStorage.getItem(ORDERS_HISTORY_KEY) || "[]");
+    if (Array.isArray(list) && list.length) {
+      return list.filter(o => o?.id && isUuid(o.id) && o?.contact).slice(0, 5);
+    }
+    const legacy = JSON.parse(localStorage.getItem(LAST_ORDER_KEY) || "null");
+    if (legacy?.id && isUuid(legacy.id) && legacy?.contact) return [legacy];
+    return [];
   } catch {
-    return null;
+    return [];
   }
 }
 
+function saveOrderToHistory(order) {
+  try {
+    const item = {
+      id: order.id,
+      contact: order.contact,
+      amount: Number(order.amount || 0),
+      at: new Date().toISOString()
+    };
+    const next = [item, ...readOrderHistory().filter(o => o.id !== item.id)].slice(0, 5);
+    localStorage.setItem(ORDERS_HISTORY_KEY, JSON.stringify(next));
+    localStorage.setItem(LAST_ORDER_KEY, JSON.stringify(item));
+  } catch {}
+}
+
+function renderRecentOrders() {
+  const list = readOrderHistory();
+  const wrap = $("recentOrdersWrap");
+  const container = $("recentOrders");
+  if (!list.length) {
+    wrap.hidden = true;
+    container.innerHTML = "";
+    return;
+  }
+  wrap.hidden = false;
+  container.innerHTML = list.map(o => `
+    <button class="recent-order-btn" type="button" data-pick-order="${escapeHtml(o.id)}" data-pick-contact="${escapeHtml(o.contact)}">
+      <span>${escapeHtml(o.id.slice(0, 8))}… · ${escapeHtml(o.contact)}</span>
+      <b>${o.amount ? money(o.amount) : "Check ↗"}</b>
+    </button>
+  `).join("");
+}
+
+/* ---------- UPI & QR ---------- */
 function activeUpiId() {
   const upi = String(siteSettings.upi_id || "").trim();
   if (!upi || upi.includes("YOUR-UPI")) return "";
@@ -156,15 +185,15 @@ function attachQrErrorHandlers() {
     img.addEventListener("error", () => {
       img.hidden = true;
       if (fb) {
-        fb.textContent = "Could not load QR preview. You can copy the UPI ID below or tap Open UPI app.";
+        fb.textContent = "Could not load QR preview. Copy the UPI ID below or tap Open UPI app.";
         fb.hidden = false;
       }
     });
   }
 }
 
+/* ---------- Site Settings (News Ticker & BGM Player) ---------- */
 function applySiteSettings() {
-  // Top animated news headline bar
   const newsBar = $("newsBar");
   const newsText = String(siteSettings.news_text || "").trim();
   if (siteSettings.news_enabled && newsText) {
@@ -177,13 +206,18 @@ function applySiteSettings() {
     newsBar.hidden = true;
   }
 
-  // BGM music player
   const player = $("bgmPlayer");
   const audio = $("bgmAudio");
   const bgmUrl = String(siteSettings.bgm_url || "").trim();
+  const savedMuted = (() => {
+    try { return localStorage.getItem(BGM_MUTED_KEY) === "1"; } catch { return false; }
+  })();
+
   if (siteSettings.bgm_enabled && bgmUrl && safeUrl(bgmUrl) !== "#") {
     player.hidden = false;
     $("bgmTitle").textContent = siteSettings.bgm_title || "Rebely BGM";
+    audio.muted = savedMuted;
+    $("bgmMute").textContent = savedMuted ? "🔇" : "🔊";
     if (audio.dataset.src !== bgmUrl) {
       audio.src = bgmUrl;
       audio.dataset.src = bgmUrl;
@@ -211,15 +245,15 @@ function tryAutoplayBgm() {
   const audio = $("bgmAudio");
   if (!audio.src || bgmUserPaused) return;
   audio.play().then(() => {
-    setBgmUi(true, "Playing");
+    setBgmUi(true, audio.muted ? "Muted" : "Playing");
   }).catch(() => {
     setBgmUi(false, "Tap to play");
     if (!bgmUnlockAttached) {
       bgmUnlockAttached = true;
       const unlock = event => {
-        if (event.target.closest?.("#bgmToggle")) return;
+        if (event.target.closest?.("#bgmToggle") || event.target.closest?.("#bgmMute")) return;
         if (!bgmUserPaused && !$("bgmPlayer").hidden && audio.paused) {
-          audio.play().then(() => setBgmUi(true, "Playing")).catch(() => {});
+          audio.play().then(() => setBgmUi(true, audio.muted ? "Muted" : "Playing")).catch(() => {});
         }
       };
       document.addEventListener("pointerdown", unlock, { once: true });
@@ -235,24 +269,33 @@ $("bgmToggle").addEventListener("click", event => {
   event.stopPropagation();
   const audio = $("bgmAudio");
   if (!audio.src) {
-    toast("No BGM song configured yet in Admin Panel.");
+    toast("No BGM song configured in Admin Panel yet.");
     return;
   }
   if (audio.paused) {
     bgmUserPaused = false;
     setBgmUi(false, "Loading...");
     audio.play().then(() => {
-      setBgmUi(true, "Playing");
+      setBgmUi(true, audio.muted ? "Muted" : "Playing");
     }).catch(err => {
       console.error("BGM playback error:", err);
       setBgmUi(false, "Playback error");
-      toast("Could not play song. Upload a valid .mp3/.m4a file in Admin Panel.");
+      toast("Could not play song. Upload a valid .mp3/.m4a in Admin Panel.");
     });
   } else {
     bgmUserPaused = true;
     audio.pause();
     setBgmUi(false, "Paused");
   }
+});
+
+$("bgmMute").addEventListener("click", event => {
+  event.stopPropagation();
+  const audio = $("bgmAudio");
+  audio.muted = !audio.muted;
+  $("bgmMute").textContent = audio.muted ? "🔇" : "🔊";
+  try { localStorage.setItem(BGM_MUTED_KEY, audio.muted ? "1" : "0"); } catch {}
+  if (!audio.paused) setBgmUi(true, audio.muted ? "Muted" : "Playing");
 });
 
 async function loadSiteSettings() {
@@ -267,7 +310,7 @@ async function loadSiteSettings() {
     .maybeSingle();
 
   if (error) {
-    console.warn("site_settings not available yet, using config.js defaults:", error.message);
+    console.warn("site_settings unavailable, using defaults:", error.message);
   } else if (data) {
     siteSettings = {
       ...siteSettings,
@@ -279,6 +322,7 @@ async function loadSiteSettings() {
   applySiteSettings();
 }
 
+/* ---------- Products & Sorting ---------- */
 async function loadProducts() {
   if (!supabase) {
     $("storeMessage").textContent = "Store setup needed: add your Supabase URL and publishable key in config.js.";
@@ -287,15 +331,14 @@ async function loadProducts() {
 
   let { data, error } = await supabase
     .from("products")
-    .select("id,name,category,description,price,image_url,active,file_formats")
+    .select("id,name,category,description,price,image_url,active,file_formats,created_at")
     .eq("active", true)
     .order("created_at", { ascending: false });
 
   if (error && /file_formats|column|schema cache/i.test(error.message || "")) {
-    console.warn("file_formats column missing, retrying without it:", error.message);
     const fallback = await supabase
       .from("products")
-      .select("id,name,category,description,price,image_url,active")
+      .select("id,name,category,description,price,image_url,active,created_at")
       .eq("active", true)
       .order("created_at", { ascending: false });
     data = fallback.data;
@@ -314,23 +357,31 @@ async function loadProducts() {
 }
 
 function render() {
-  const q = $("search").value.toLowerCase();
-  const list = products.filter(p => {
+  const q = $("search").value.trim().toLowerCase();
+  let list = products.filter(p => {
     const fmts = Array.isArray(p.file_formats) ? p.file_formats.join(" ") : "";
     const hay = `${p.name} ${p.description} ${p.category} ${fmts}`.toLowerCase();
-    return (category === "all" || p.category === category) && hay.includes(q);
+    const matchCat = category === "all" || p.category === category;
+    const matchFiles = sortBy !== "files" || (Array.isArray(p.file_formats) && p.file_formats.length > 0);
+    return matchCat && matchFiles && hay.includes(q);
   });
 
+  if (sortBy === "price-asc") {
+    list = [...list].sort((a, b) => Number(a.price) - Number(b.price));
+  } else if (sortBy === "price-desc") {
+    list = [...list].sort((a, b) => Number(b.price) - Number(a.price));
+  }
+
   $("products").innerHTML = list.map((p, idx) => `
-    <article class="product-card" style="animation-delay:${Math.min(idx * 45, 280)}ms">
-      <div class="product-preview">
-        ${p.image_url ? `<img src="${escapeHtml(safeUrl(p.image_url))}" alt="${escapeHtml(p.name)}">` : ""}
+    <article class="product-card" style="animation-delay:${Math.min(idx * 35, 240)}ms">
+      <div class="product-preview" data-view="${escapeHtml(p.id)}">
+        ${p.image_url ? `<img src="${escapeHtml(safeUrl(p.image_url))}" alt="${escapeHtml(p.name)}" loading="lazy" decoding="async">` : ""}
         <small>REBELY / DROP</small>
         <strong>${escapeHtml(p.name.split(" ").slice(0, 2).join(" ").toUpperCase())}</strong>
       </div>
       <div class="product-info">
         <span class="tag">${escapeHtml(p.category.toUpperCase())} COLLECTION</span>
-        <h3>${escapeHtml(p.name)}</h3>
+        <h3 data-view="${escapeHtml(p.id)}">${escapeHtml(p.name)}</h3>
         ${renderFormatBadges(p.file_formats)}
         <p>${escapeHtml(p.description)}</p>
         <div class="product-bottom">
@@ -342,6 +393,44 @@ function render() {
   `).join("") || "<p class='muted'>No matching products yet.</p>";
 }
 
+function openProductModal(productId) {
+  const p = products.find(x => x.id === productId);
+  if (!p) return;
+  selectedProduct = p;
+  $("pmCategory").textContent = `${String(p.category || "DROP").toUpperCase()} COLLECTION`;
+  $("pmTitle").textContent = p.name;
+  $("pmDesc").textContent = p.description || "";
+  $("pmPrice").textContent = money(p.price);
+  $("pmFormats").innerHTML = renderFormatBadges(p.file_formats);
+  if (p.image_url && safeUrl(p.image_url) !== "#") {
+    $("pmImage").src = safeUrl(p.image_url);
+    $("pmImage").alt = p.name;
+    $("pmImage").hidden = false;
+  } else {
+    $("pmImage").hidden = true;
+  }
+  modal("productModal", true);
+}
+
+function addToCart(productId, openCheckoutAfter = false) {
+  const p = products.find(x => x.id === productId);
+  if (!p) return;
+  const old = cart.find(x => x.id === p.id);
+  if (old) old.qty = Math.min(20, old.qty + 1);
+  else cart.push({ ...p, qty: 1 });
+  renderCart();
+  if (openCheckoutAfter) {
+    modal("productModal", false);
+    if (!supabase) return toast("Store backend is not configured yet.");
+    $("checkoutTotal").textContent = "Order total: " + money(cartTotal());
+    $("orderFeedback").textContent = "";
+    modal("checkoutModal", true);
+  } else {
+    toast("Added to your bag.");
+  }
+}
+
+/* ---------- Cart ---------- */
 function cartTotal() {
   return cart.reduce((s, p) => s + Number(p.price) * p.qty, 0);
 }
@@ -352,14 +441,23 @@ function renderCart() {
   $("cartLines").innerHTML = cart.length
     ? cart.map(p => `
         <div class="cart-line">
-          <span>${escapeHtml(p.name)} × ${p.qty}</span>
+          <div class="cart-line-name">
+            <b>${escapeHtml(p.name)}</b>
+            <div class="helper-text">${money(p.price)} each</div>
+          </div>
+          <div class="qty-step">
+            <button type="button" data-dec="${escapeHtml(p.id)}" aria-label="Decrease quantity">−</button>
+            <span>${p.qty}</span>
+            <button type="button" data-inc="${escapeHtml(p.id)}" aria-label="Increase quantity">+</button>
+          </div>
           <b>${money(Number(p.price) * p.qty)}</b>
-          <button class="outline tiny" data-remove="${escapeHtml(p.id)}" type="button">×</button>
+          <button class="outline tiny" data-remove="${escapeHtml(p.id)}" type="button" aria-label="Remove item">×</button>
         </div>
       `).join("")
     : "<p class='muted'>Your bag is empty.</p>";
 }
 
+/* ---------- UPI Order & Unlock Flow ---------- */
 function updateOrderUpiPreview() {
   if (!currentOrder) return;
   const upi = activeUpiId();
@@ -401,7 +499,7 @@ function buildOrderItemsDownloadHtml(items) {
 
     let linksHtml = "";
     if (!links.length) {
-      linksHtml = `<p class="muted" style="margin:6px 0 0">Payment approved! No project files attached to this product yet — contact the owner if a file is expected.</p>`;
+      linksHtml = `<p class="muted" style="margin:6px 0 0">Payment approved! No project files attached yet — contact the owner if a file is expected.</p>`;
     } else if (isExpired) {
       linksHtml = `<p class="muted" style="margin:6px 0 0">Download links expired on ${escapeHtml(exp.toLocaleString())}. Ask the owner to refresh them.</p>`;
     } else {
@@ -442,8 +540,7 @@ function showOrderUnlocked(data) {
   $("orderPendingSection").hidden = true;
   $("orderUnlockedSection").hidden = false;
   $("orderDirectDownloads").innerHTML =
-    buildOrderItemsDownloadHtml(data.items) ||
-    "<p class='muted'>No items found in this order.</p>";
+    buildOrderItemsDownloadHtml(data.items) || "<p class='muted'>No items found in this order.</p>";
   $("paidOrderBanner").hidden = false;
   toast("Payment accepted! Your files are ready to download.");
 }
@@ -496,7 +593,7 @@ function stopOrderPolling() {
 }
 
 async function checkSavedLastOrderBanner() {
-  const saved = readLastOrder();
+  const saved = readOrderHistory()[0];
   if (!saved || !supabase) return;
   const data = await checkOrderStatus(saved, true);
   if (data && (data.status === "paid" || data.status === "delivered")) {
@@ -523,6 +620,85 @@ function copyText(text, okMsg) {
     .catch(() => toast("Could not copy automatically."));
 }
 
+/* ---------- Events ---------- */
+$("products").addEventListener("click", e => {
+  const addBtn = e.target.closest("[data-add]");
+  if (addBtn) {
+    addToCart(addBtn.dataset.add, false);
+    return;
+  }
+  const viewEl = e.target.closest("[data-view]");
+  if (viewEl) {
+    openProductModal(viewEl.dataset.view);
+  }
+});
+
+$("pmAdd").onclick = () => {
+  if (!selectedProduct) return;
+  addToCart(selectedProduct.id, false);
+  modal("productModal", false);
+};
+
+$("pmBuyNow").onclick = () => {
+  if (!selectedProduct) return;
+  addToCart(selectedProduct.id, true);
+};
+
+$("cartLines").addEventListener("click", e => {
+  const rem = e.target.closest("[data-remove]");
+  if (rem) {
+    cart = cart.filter(p => p.id !== rem.dataset.remove);
+    renderCart();
+    return;
+  }
+  const inc = e.target.closest("[data-inc]");
+  if (inc) {
+    const item = cart.find(p => p.id === inc.dataset.inc);
+    if (item && item.qty < 20) item.qty++;
+    renderCart();
+    return;
+  }
+  const dec = e.target.closest("[data-dec]");
+  if (dec) {
+    const item = cart.find(p => p.id === dec.dataset.dec);
+    if (!item) return;
+    if (item.qty > 1) item.qty--;
+    else cart = cart.filter(p => p.id !== item.id);
+    renderCart();
+  }
+});
+
+$("filters").addEventListener("click", e => {
+  const b = e.target.closest("[data-cat]");
+  if (!b) return;
+  category = b.dataset.cat;
+  document.querySelectorAll("#filters [data-cat]").forEach(x => x.classList.toggle("active", x === b));
+  render();
+});
+
+$("search").addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(render, 120);
+});
+
+$("sortSelect").addEventListener("change", () => {
+  sortBy = $("sortSelect").value;
+  render();
+});
+
+$("bagButton").onclick = () => {
+  $("cartDrawer").classList.add("open");
+  $("shade").classList.add("show");
+};
+
+function closeBag() {
+  $("cartDrawer").classList.remove("open");
+  $("shade").classList.remove("show");
+}
+
+$("closeBag").onclick = closeBag;
+$("shade").onclick = closeBag;
+
 function openFundsModal() {
   closeBag();
   $("fundFeedback").textContent = "";
@@ -546,8 +722,8 @@ $("fundAmount").addEventListener("input", () => {
   updateFundsUpiPreview();
 });
 
-$("copyFundsUpi").onclick = () => copyText(activeUpiId(), "UPI ID copied.");
-$("copyOrderUpi").onclick = () => copyText(activeUpiId(), "UPI ID copied.");
+$("copyFundsUpi").onclick = () => copyText(activeUpiId(), "UPI ID copied ✓");
+$("copyOrderUpi").onclick = () => copyText(activeUpiId(), "UPI ID copied ✓");
 
 $("payFundsUpi").onclick = () => {
   const amt = Number($("fundAmount").value || 0);
@@ -597,56 +773,15 @@ $("fundRequestForm").addEventListener("submit", async event => {
     return;
   }
 
-  $("fundFeedback").textContent = `Request submitted! Ref: ${data}. The owner will verify your UPI payment soon.`;
+  $("fundFeedback").textContent = `Request submitted! Ref: ${data}. Owner will verify soon.`;
   $("fundRequestForm").reset();
   $("fundAmount").value = "100";
   updateFundsUpiPreview();
   toast("Payment request submitted!");
 });
 
-$("products").addEventListener("click", e => {
-  const b = e.target.closest("[data-add]");
-  if (!b) return;
-  const p = products.find(x => x.id === b.dataset.add);
-  if (!p) return;
-  const old = cart.find(x => x.id === p.id);
-  old ? old.qty++ : cart.push({ ...p, qty: 1 });
-  renderCart();
-  toast("Added to your bag.");
-});
-
-$("cartLines").addEventListener("click", e => {
-  const b = e.target.closest("[data-remove]");
-  if (!b) return;
-  cart = cart.filter(p => p.id !== b.dataset.remove);
-  renderCart();
-});
-
-$("filters").addEventListener("click", e => {
-  const b = e.target.closest("[data-cat]");
-  if (!b) return;
-  category = b.dataset.cat;
-  document.querySelectorAll("[data-cat]").forEach(x => x.classList.toggle("active", x === b));
-  render();
-});
-
-$("search").addEventListener("input", render);
-
-$("bagButton").onclick = () => {
-  $("cartDrawer").classList.add("open");
-  $("shade").classList.add("show");
-};
-
-function closeBag() {
-  $("cartDrawer").classList.remove("open");
-  $("shade").classList.remove("show");
-}
-
-$("closeBag").onclick = closeBag;
-$("shade").onclick = closeBag;
-
 $("checkoutButton").onclick = () => {
-  if (!cart.length) return toast("Your bag is empty. Add a product or tap Add Funds below.");
+  if (!cart.length) return toast("Your bag is empty. Add a product or tap Add Funds.");
   if (!supabase) return toast("Store backend is not configured yet.");
   closeBag();
   $("checkoutTotal").textContent = "Order total: " + money(cartTotal());
@@ -679,7 +814,7 @@ $("placeOrder").onclick = async () => {
   }
 
   currentOrder = { id: data, amount: cartTotal(), contact };
-  saveLastOrder(currentOrder);
+  saveOrderToHistory(currentOrder);
   cart = [];
   renderCart();
   modal("checkoutModal", false);
@@ -716,13 +851,14 @@ $("checkOrderNow").onclick = async () => {
   }
 };
 
-$("copyReference").onclick = () => copyText(currentOrder?.id || "", "Reference copied.");
-$("copyReferenceUnlocked").onclick = () => copyText(currentOrder?.id || "", "Reference copied.");
+$("copyReference").onclick = () => copyText(currentOrder?.id || "", "Reference copied ✓");
+$("copyReferenceUnlocked").onclick = () => copyText(currentOrder?.id || "", "Reference copied ✓");
 
 function openDownloads(prefillOrderId = "", prefillContact = "") {
-  const saved = readLastOrder();
-  $("lookupOrderId").value = prefillOrderId || saved?.id || "";
-  $("lookupContact").value = prefillContact || saved?.contact || "";
+  renderRecentOrders();
+  const latest = readOrderHistory()[0];
+  $("lookupOrderId").value = prefillOrderId || latest?.id || "";
+  $("lookupContact").value = prefillContact || latest?.contact || "";
   $("lookupResult").innerHTML = "";
   modal("downloadsModal", true);
   if ($("lookupOrderId").value && $("lookupContact").value) {
@@ -732,6 +868,14 @@ function openDownloads(prefillOrderId = "", prefillContact = "") {
 
 $("downloadsButton").onclick = () => openDownloads();
 $("bannerDownloadBtn").onclick = () => openDownloads();
+
+$("recentOrders").addEventListener("click", event => {
+  const btn = event.target.closest("[data-pick-order]");
+  if (!btn) return;
+  $("lookupOrderId").value = btn.dataset.pickOrder;
+  $("lookupContact").value = btn.dataset.pickContact;
+  $("lookupOrderForm").dispatchEvent(new Event("submit", { cancelable: true }));
+});
 
 $("lookupOrderForm").addEventListener("submit", async event => {
   event.preventDefault();
@@ -769,7 +913,8 @@ $("lookupOrderForm").addEventListener("submit", async event => {
     return;
   }
 
-  saveLastOrder({ id: orderId, contact, amount: data.total || 0 });
+  saveOrderToHistory({ id: orderId, contact, amount: data.total || 0 });
+  renderRecentOrders();
   const status = escapeHtml(data.status);
   const statusPill = `<span class="status-pill status-${status}">${status}</span>`;
 
