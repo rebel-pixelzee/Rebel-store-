@@ -10,7 +10,7 @@ const SUPABASE_ANON_KEY =
 const $ = id => document.getElementById(id);
 const money = n => "₹" + Number(n).toLocaleString("en-IN");
 
-const ADMIN_EMAIL = "gwrebel07@gmail.com";
+const ADMIN_EMAIL = "xrebel.mog7@gmail.com";
 
 const configured =
   SUPABASE_URL.startsWith("https://") &&
