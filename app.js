@@ -3,6 +3,7 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY, UPI_ID, PAYEE_NAME } from "./config.js
 
 const $ = id => document.getElementById(id);
 const money = n => "₹" + Number(n || 0).toLocaleString("en-IN");
+const LAST_ORDER_KEY = "rebely_last_order_v1";
 
 const configured =
   typeof SUPABASE_URL === "string" &&
@@ -20,6 +21,10 @@ let products = [];
 let cart = [];
 let currentOrder = null;
 let category = "all";
+let pollTimer = null;
+let bgmUserPaused = false;
+let bgmUnlockAttached = false;
+
 let siteSettings = {
   upi_id: UPI_ID && !UPI_ID.includes("YOUR-UPI") ? UPI_ID : "",
   payee_name: PAYEE_NAME || "Rebely Store",
@@ -31,20 +36,20 @@ let siteSettings = {
   news_enabled: true
 };
 
-let bgmUserPaused = false;
-let bgmUnlockAttached = false;
-
 function toast(s) {
   $("toast").textContent = s;
   $("toast").style.display = "block";
   clearTimeout(toast.t);
   toast.t = setTimeout(() => {
     $("toast").style.display = "none";
-  }, 2900);
+  }, 3000);
 }
 
 function modal(id, on = true) {
   $(id).classList.toggle("show", on);
+  if (id === "orderModal" && !on) {
+    stopOrderPolling();
+  }
 }
 
 function escapeHtml(v) {
@@ -87,6 +92,28 @@ function isUuid(value) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
 
+function saveLastOrder(order) {
+  try {
+    localStorage.setItem(LAST_ORDER_KEY, JSON.stringify({
+      id: order.id,
+      contact: order.contact,
+      amount: order.amount || 0
+    }));
+  } catch {}
+}
+
+function readLastOrder() {
+  try {
+    const raw = localStorage.getItem(LAST_ORDER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed?.id && isUuid(parsed.id) && parsed?.contact) return parsed;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function activeUpiId() {
   const upi = String(siteSettings.upi_id || "").trim();
   if (!upi || upi.includes("YOUR-UPI")) return "";
@@ -109,7 +136,8 @@ function buildUpiLink(amount, note = "Rebely Store") {
 
 function getQrDisplayUrl(amount, note) {
   if (siteSettings.qr_image_url) {
-    return safeUrl(siteSettings.qr_image_url);
+    const cleaned = safeUrl(siteSettings.qr_image_url);
+    if (cleaned !== "#") return cleaned;
   }
   const upiLink = buildUpiLink(amount, note);
   if (upiLink) {
@@ -118,16 +146,32 @@ function getQrDisplayUrl(amount, note) {
   return "";
 }
 
+function attachQrErrorHandlers() {
+  for (const [imgId, fallbackId] of [
+    ["orderQrImage", "orderQrFallback"],
+    ["fundsQrImage", "fundsQrFallback"]
+  ]) {
+    const img = $(imgId);
+    const fb = $(fallbackId);
+    img.addEventListener("error", () => {
+      img.hidden = true;
+      if (fb) {
+        fb.textContent = "Could not load QR preview. You can copy the UPI ID below or tap Open UPI app.";
+        fb.hidden = false;
+      }
+    });
+  }
+}
+
 function applySiteSettings() {
-  // News ticker
+  // Top animated news headline bar
   const newsBar = $("newsBar");
   const newsText = String(siteSettings.news_text || "").trim();
   if (siteSettings.news_enabled && newsText) {
     newsBar.hidden = false;
     const chunk = `${escapeHtml(newsText)} ✦ `;
     $("newsTrack").innerHTML = `<span>${chunk}${chunk}</span><span aria-hidden="true">${chunk}${chunk}</span>`;
-    // Dynamic speed based on text length
-    const secs = Math.max(14, Math.min(40, Math.round(newsText.length * 0.25) + 10));
+    const secs = Math.max(14, Math.min(40, Math.round(newsText.length * 0.24) + 10));
     $("newsTrack").style.animationDuration = `${secs}s`;
   } else {
     newsBar.hidden = true;
@@ -143,7 +187,8 @@ function applySiteSettings() {
     if (audio.dataset.src !== bgmUrl) {
       audio.src = bgmUrl;
       audio.dataset.src = bgmUrl;
-      audio.volume = 0.45;
+      audio.volume = 0.5;
+      audio.load();
     }
     tryAutoplayBgm();
   } else {
@@ -152,49 +197,61 @@ function applySiteSettings() {
     player.classList.remove("playing");
   }
 
-  // Refresh QR UI if funds modal is open
   updateFundsUpiPreview();
+  updateOrderUpiPreview();
 }
 
-function setBgmUi(playing) {
+function setBgmUi(playing, statusText) {
   $("bgmPlayer").classList.toggle("playing", playing);
   $("bgmToggle").textContent = playing ? "⏸" : "▶";
-  $("bgmStatus").textContent = playing ? "Playing" : "Tap to play";
+  $("bgmStatus").textContent = statusText || (playing ? "Playing" : "Tap to play");
 }
 
 function tryAutoplayBgm() {
   const audio = $("bgmAudio");
   if (!audio.src || bgmUserPaused) return;
   audio.play().then(() => {
-    setBgmUi(true);
+    setBgmUi(true, "Playing");
   }).catch(() => {
-    setBgmUi(false);
+    setBgmUi(false, "Tap to play");
     if (!bgmUnlockAttached) {
       bgmUnlockAttached = true;
-      const unlock = () => {
-        if (!bgmUserPaused && !$("bgmPlayer").hidden) {
-          audio.play().then(() => setBgmUi(true)).catch(() => {});
+      const unlock = event => {
+        if (event.target.closest?.("#bgmToggle")) return;
+        if (!bgmUserPaused && !$("bgmPlayer").hidden && audio.paused) {
+          audio.play().then(() => setBgmUi(true, "Playing")).catch(() => {});
         }
-        document.removeEventListener("pointerdown", unlock);
       };
       document.addEventListener("pointerdown", unlock, { once: true });
     }
   });
 }
 
+$("bgmAudio").addEventListener("error", () => {
+  setBgmUi(false, "Song unavailable");
+});
+
 $("bgmToggle").addEventListener("click", event => {
   event.stopPropagation();
   const audio = $("bgmAudio");
-  if (!audio.src) return;
+  if (!audio.src) {
+    toast("No BGM song configured yet in Admin Panel.");
+    return;
+  }
   if (audio.paused) {
     bgmUserPaused = false;
-    audio.play().then(() => setBgmUi(true)).catch(() => {
-      toast("Could not play BGM audio. Check the song file/URL in Admin Panel.");
+    setBgmUi(false, "Loading...");
+    audio.play().then(() => {
+      setBgmUi(true, "Playing");
+    }).catch(err => {
+      console.error("BGM playback error:", err);
+      setBgmUi(false, "Playback error");
+      toast("Could not play song. Upload a valid .mp3/.m4a file in Admin Panel.");
     });
   } else {
     bgmUserPaused = true;
     audio.pause();
-    setBgmUi(false);
+    setBgmUi(false, "Paused");
   }
 });
 
@@ -234,7 +291,6 @@ async function loadProducts() {
     .eq("active", true)
     .order("created_at", { ascending: false });
 
-  // Backward-compatible fallback if updated supabase.sql hasn't been run yet
   if (error && /file_formats|column|schema cache/i.test(error.message || "")) {
     console.warn("file_formats column missing, retrying without it:", error.message);
     const fallback = await supabase
@@ -266,7 +322,7 @@ function render() {
   });
 
   $("products").innerHTML = list.map((p, idx) => `
-    <article class="product-card" style="animation-delay:${Math.min(idx * 45, 300)}ms">
+    <article class="product-card" style="animation-delay:${Math.min(idx * 45, 280)}ms">
       <div class="product-preview">
         ${p.image_url ? `<img src="${escapeHtml(safeUrl(p.image_url))}" alt="${escapeHtml(p.name)}">` : ""}
         <small>REBELY / DROP</small>
@@ -309,12 +365,15 @@ function updateOrderUpiPreview() {
   const upi = activeUpiId();
   const qr = getQrDisplayUrl(currentOrder.amount, `Rebely ${currentOrder.id}`);
   $("orderUpiId").textContent = upi || "UPI not set in Admin Panel";
-  $("orderPayAmount").textContent = `Pay exactly ${money(currentOrder.amount)} and save your Order Reference.`;
+  $("orderPayAmount").textContent = `Pay exactly ${money(currentOrder.amount)} and keep this window open (or save your reference).`;
   if (qr && qr !== "#") {
     $("orderQrImage").src = qr;
     $("orderQrImage").hidden = false;
+    $("orderQrFallback").hidden = true;
   } else {
     $("orderQrImage").hidden = true;
+    $("orderQrFallback").textContent = "Owner has not set a UPI ID or QR scanner yet (Admin Panel → Store Settings).";
+    $("orderQrFallback").hidden = false;
   }
 }
 
@@ -329,9 +388,133 @@ function updateFundsUpiPreview() {
     $("fundsQrFallback").hidden = true;
   } else {
     $("fundsQrImage").hidden = true;
+    $("fundsQrFallback").textContent = "Owner has not set a UPI ID or QR image yet. Add it in Admin Panel → Store Settings.";
     $("fundsQrFallback").hidden = false;
   }
 }
+
+function buildOrderItemsDownloadHtml(items) {
+  return (Array.isArray(items) ? items : []).map(item => {
+    const links = Array.isArray(item.download_links) ? item.download_links : [];
+    const exp = item.download_expires_at ? new Date(item.download_expires_at) : null;
+    const isExpired = exp && exp.getTime() < Date.now();
+
+    let linksHtml = "";
+    if (!links.length) {
+      linksHtml = `<p class="muted" style="margin:6px 0 0">Payment approved! No project files attached to this product yet — contact the owner if a file is expected.</p>`;
+    } else if (isExpired) {
+      linksHtml = `<p class="muted" style="margin:6px 0 0">Download links expired on ${escapeHtml(exp.toLocaleString())}. Ask the owner to refresh them.</p>`;
+    } else {
+      linksHtml = links.map(link => {
+        const ext = String(link.file_ext || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+        return `
+          <div class="dl-item">
+            <div class="dl-item-info">
+              <span class="fmt-badge fmt-${escapeHtml(ext)}">${escapeHtml(ext.toUpperCase() || "FILE")}</span>
+              <span>${escapeHtml(link.file_name)} ${link.file_size ? `(${formatBytes(link.file_size)})` : ""}</span>
+            </div>
+            <a class="button accept-btn tiny" href="${escapeHtml(safeUrl(link.url))}" target="_blank" rel="noopener noreferrer" download>Download ↓</a>
+          </div>
+        `;
+      }).join("");
+      if (exp) {
+        linksHtml += `<span class="helper-text">Links valid until: ${escapeHtml(exp.toLocaleString())}</span>`;
+      }
+    }
+
+    return `
+      <div class="dl-result-item">
+        <div class="order-top">
+          <b>${escapeHtml(item.product_name)} × ${Number(item.quantity || 1)}</b>
+          ${money(item.unit_price)}
+        </div>
+        ${linksHtml}
+      </div>
+    `;
+  }).join("");
+}
+
+function showOrderUnlocked(data) {
+  stopOrderPolling();
+  $("orderModalIcon").textContent = "✓";
+  $("orderModalEyebrow").textContent = "PAYMENT ACCEPTED";
+  $("orderModalTitle").innerHTML = 'READY TO <em>DOWNLOAD.</em>';
+  $("orderPendingSection").hidden = true;
+  $("orderUnlockedSection").hidden = false;
+  $("orderDirectDownloads").innerHTML =
+    buildOrderItemsDownloadHtml(data.items) ||
+    "<p class='muted'>No items found in this order.</p>";
+  $("paidOrderBanner").hidden = false;
+  toast("Payment accepted! Your files are ready to download.");
+}
+
+function showOrderPending() {
+  $("orderModalIcon").textContent = "✓";
+  $("orderModalEyebrow").textContent = "ORDER REQUEST CREATED";
+  $("orderModalTitle").innerHTML = 'PAY &amp; <em>UNLOCK.</em>';
+  $("orderPendingSection").hidden = false;
+  $("orderUnlockedSection").hidden = true;
+  updateOrderUpiPreview();
+}
+
+async function checkOrderStatus(order, silent = false) {
+  if (!supabase || !order?.id || !order?.contact) return null;
+  const { data, error } = await supabase.rpc("get_order_downloads", {
+    p_order_id: order.id,
+    p_contact: order.contact
+  });
+  if (error || !data?.found) {
+    if (!silent && error) toast("Could not check status: " + error.message);
+    return null;
+  }
+  return data;
+}
+
+function startOrderPolling() {
+  stopOrderPolling();
+  pollTimer = setInterval(async () => {
+    if (!currentOrder || !$("orderModal").classList.contains("show")) {
+      stopOrderPolling();
+      return;
+    }
+    const data = await checkOrderStatus(currentOrder, true);
+    if (!data) return;
+    if (data.status === "paid" || data.status === "delivered") {
+      showOrderUnlocked(data);
+    } else if (data.status === "cancelled") {
+      stopOrderPolling();
+      $("orderLiveStatus").textContent = "This order was cancelled by the owner.";
+    }
+  }, 4000);
+}
+
+function stopOrderPolling() {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+}
+
+async function checkSavedLastOrderBanner() {
+  const saved = readLastOrder();
+  if (!saved || !supabase) return;
+  const data = await checkOrderStatus(saved, true);
+  if (data && (data.status === "paid" || data.status === "delivered")) {
+    $("paidOrderBanner").hidden = false;
+  }
+}
+
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState !== "visible") return;
+  if (currentOrder && $("orderModal").classList.contains("show")) {
+    const data = await checkOrderStatus(currentOrder, true);
+    if (data && (data.status === "paid" || data.status === "delivered")) {
+      showOrderUnlocked(data);
+    }
+  } else {
+    checkSavedLastOrderBanner();
+  }
+});
 
 function copyText(text, okMsg) {
   if (!text) return toast("Nothing to copy yet.");
@@ -369,7 +552,7 @@ $("copyOrderUpi").onclick = () => copyText(activeUpiId(), "UPI ID copied.");
 $("payFundsUpi").onclick = () => {
   const amt = Number($("fundAmount").value || 0);
   const link = buildUpiLink(amt, "Rebely Add Funds");
-  if (!link) return toast("Store owner has not configured UPI ID yet.");
+  if (!link) return toast("Owner has not set UPI ID in Admin Panel yet.");
   if (amt < 1) return toast("Enter a valid amount (minimum ₹1).");
   location.href = link;
 };
@@ -496,36 +679,59 @@ $("placeOrder").onclick = async () => {
   }
 
   currentOrder = { id: data, amount: cartTotal(), contact };
+  saveLastOrder(currentOrder);
   cart = [];
   renderCart();
   modal("checkoutModal", false);
   $("orderReference").textContent = data;
-  updateOrderUpiPreview();
+  $("orderLiveStatus").textContent = "⏳ Waiting for owner approval — your download links will unlock here automatically once accepted.";
+  showOrderPending();
   modal("orderModal");
+  startOrderPolling();
 };
 
 $("payUpi").onclick = () => {
   if (!currentOrder) return;
   const link = buildUpiLink(currentOrder.amount, `Rebely ${currentOrder.id}`);
-  if (!link) return toast("Store owner has not configured UPI yet.");
+  if (!link) return toast("Owner has not set UPI ID in Admin Panel yet.");
   location.href = link;
 };
 
+$("checkOrderNow").onclick = async () => {
+  if (!currentOrder) return;
+  $("checkOrderNow").disabled = true;
+  const data = await checkOrderStatus(currentOrder, false);
+  $("checkOrderNow").disabled = false;
+  if (!data) {
+    toast("Could not check status yet.");
+    return;
+  }
+  if (data.status === "paid" || data.status === "delivered") {
+    showOrderUnlocked(data);
+  } else if (data.status === "cancelled") {
+    stopOrderPolling();
+    $("orderLiveStatus").textContent = "This order was cancelled by the owner.";
+  } else {
+    toast("Still pending owner verification. Check again in a moment.");
+  }
+};
+
 $("copyReference").onclick = () => copyText(currentOrder?.id || "", "Reference copied.");
+$("copyReferenceUnlocked").onclick = () => copyText(currentOrder?.id || "", "Reference copied.");
 
 function openDownloads(prefillOrderId = "", prefillContact = "") {
-  if (prefillOrderId) $("lookupOrderId").value = prefillOrderId;
-  if (prefillContact) $("lookupContact").value = prefillContact;
+  const saved = readLastOrder();
+  $("lookupOrderId").value = prefillOrderId || saved?.id || "";
+  $("lookupContact").value = prefillContact || saved?.contact || "";
   $("lookupResult").innerHTML = "";
   modal("downloadsModal", true);
+  if ($("lookupOrderId").value && $("lookupContact").value) {
+    $("lookupOrderForm").dispatchEvent(new Event("submit", { cancelable: true }));
+  }
 }
 
 $("downloadsButton").onclick = () => openDownloads();
-
-$("openDownloadsFromOrder").onclick = () => {
-  modal("orderModal", false);
-  openDownloads(currentOrder?.id || "", currentOrder?.contact || "");
-};
+$("bannerDownloadBtn").onclick = () => openDownloads();
 
 $("lookupOrderForm").addEventListener("submit", async event => {
   event.preventDefault();
@@ -563,6 +769,7 @@ $("lookupOrderForm").addEventListener("submit", async event => {
     return;
   }
 
+  saveLastOrder({ id: orderId, contact, amount: data.total || 0 });
   const status = escapeHtml(data.status);
   const statusPill = `<span class="status-pill status-${status}">${status}</span>`;
 
@@ -570,7 +777,7 @@ $("lookupOrderForm").addEventListener("submit", async event => {
     $("lookupResult").innerHTML = `
       <div class="dl-result-item">
         <div class="order-top"><b>Order Status</b>${statusPill}</div>
-        <p class="muted" style="margin:8px 0 0">Payment verification is pending. Once the owner approves your UPI payment, your project files (.zip / .xml / .aep) will unlock right here.</p>
+        <p class="muted" style="margin:8px 0 0">Payment verification is pending. Once the owner accepts your UPI payment, your project files (.zip / .xml / .aep) will unlock right here.</p>
       </div>
     `;
     return;
@@ -586,52 +793,13 @@ $("lookupOrderForm").addEventListener("submit", async event => {
     return;
   }
 
-  const items = Array.isArray(data.items) ? data.items : [];
-  const itemsHtml = items.map(item => {
-    const links = Array.isArray(item.download_links) ? item.download_links : [];
-    const exp = item.download_expires_at ? new Date(item.download_expires_at) : null;
-    const isExpired = exp && exp.getTime() < Date.now();
-
-    let linksHtml = "";
-    if (!links.length) {
-      linksHtml = `<p class="muted" style="margin:6px 0 0">No project files attached yet — if this item includes a file, ask the owner to refresh your download links.</p>`;
-    } else if (isExpired) {
-      linksHtml = `<p class="muted" style="margin:6px 0 0">These download links expired on ${escapeHtml(exp.toLocaleString())}. Ask the owner to refresh them.</p>`;
-    } else {
-      linksHtml = links.map(link => {
-        const ext = String(link.file_ext || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-        return `
-          <div class="dl-item">
-            <div class="dl-item-info">
-              <span class="fmt-badge fmt-${escapeHtml(ext)}">${escapeHtml(ext.toUpperCase() || "FILE")}</span>
-              <span>${escapeHtml(link.file_name)} ${link.file_size ? `(${formatBytes(link.file_size)})` : ""}</span>
-            </div>
-            <a class="button tiny" href="${escapeHtml(safeUrl(link.url))}" target="_blank" rel="noopener noreferrer" download>Download</a>
-          </div>
-        `;
-      }).join("");
-      if (exp) {
-        linksHtml += `<span class="helper-text">Links valid until: ${escapeHtml(exp.toLocaleString())}</span>`;
-      }
-    }
-
-    return `
-      <div class="dl-result-item">
-        <div class="order-top">
-          <b>${escapeHtml(item.product_name)} × ${Number(item.quantity || 1)}</b>
-          ${money(item.unit_price)}
-        </div>
-        ${linksHtml}
-      </div>
-    `;
-  }).join("");
-
+  $("paidOrderBanner").hidden = false;
   $("lookupResult").innerHTML = `
     <div class="order-top" style="margin-bottom:6px">
       <b>Order Verified</b>
       ${statusPill}
     </div>
-    ${itemsHtml || "<p class='muted'>No items found in this order.</p>"}
+    ${buildOrderItemsDownloadHtml(data.items) || "<p class='muted'>No items found in this order.</p>"}
   `;
 });
 
@@ -639,9 +807,12 @@ document.querySelectorAll("[data-close]").forEach(b => {
   b.onclick = () => modal(b.dataset.close, false);
 });
 
+attachQrErrorHandlers();
+
 if (!configured) {
   $("storeMessage").textContent = "Backend setup required. Follow README.md to connect Supabase.";
 } else {
   loadSiteSettings();
   loadProducts();
+  checkSavedLastOrderBanner();
 }

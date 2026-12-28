@@ -3,23 +3,41 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#090510">
+  <meta name="theme-color" content="#07040e">
   <title>Rebely Store 😺</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="topbar">
-  <a class="brand" href="#"><span class="brand-mark">R✦</span> REBELY STORE 😺</a>
-  <nav>
-    <a href="#shop">Shop</a>
-    <a href="#about">About</a>
-    <a href="#faq">FAQ</a>
-  </nav>
-  <div class="top-actions">
-    <button class="outline" id="downloadsButton" type="button">Downloads</button>
-    <button class="outline" id="bagButton" type="button">Bag <b id="bagCount">0</b></button>
+
+<div class="top-stack">
+  <div id="newsBar" class="news-bar" role="region" aria-label="Store announcements">
+    <span class="news-tag"><span class="news-dot"></span>NEWS</span>
+    <div class="news-viewport">
+      <div id="newsTrack" class="news-track">
+        <span>COLOUR CORRECTIONS ✦ SHAKE PRESETS ✦ XML &amp; NOVA AEP ✦ AMV ZIP PACKS ✦ PFPS ✦</span>
+        <span aria-hidden="true">COLOUR CORRECTIONS ✦ SHAKE PRESETS ✦ XML &amp; NOVA AEP ✦ AMV ZIP PACKS ✦ PFPS ✦</span>
+      </div>
+    </div>
   </div>
-</header>
+
+  <header class="topbar">
+    <a class="brand" href="#"><span class="brand-mark">R✦</span> REBELY STORE 😺</a>
+    <nav>
+      <a href="#shop">Shop</a>
+      <a href="#about">About</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="top-actions">
+      <button class="outline" id="downloadsButton" type="button">Downloads</button>
+      <button class="outline" id="bagButton" type="button">Bag <b id="bagCount">0</b></button>
+    </div>
+  </header>
+</div>
+
+<div id="paidOrderBanner" class="paid-banner" hidden>
+  <span>✅ <strong>Payment accepted!</strong> Your project files (.zip / .xml / .aep) are ready to download.</span>
+  <button id="bannerDownloadBtn" class="button accept-btn tiny" type="button">Download Files ↓</button>
+</div>
 
 <section class="hero">
   <div class="hero-copy">
@@ -40,16 +58,6 @@
     </div>
   </div>
 </section>
-
-<div id="newsBar" class="news-bar" role="region" aria-label="Store announcements">
-  <span class="news-tag"><span class="news-dot"></span>NEWS</span>
-  <div class="news-viewport">
-    <div id="newsTrack" class="news-track">
-      <span>COLOUR CORRECTIONS ✦ SHAKE PRESETS ✦ XML &amp; NOVA AEP ✦ AMV ZIP PACKS ✦ PFPS ✦</span>
-      <span aria-hidden="true">COLOUR CORRECTIONS ✦ SHAKE PRESETS ✦ XML &amp; NOVA AEP ✦ AMV ZIP PACKS ✦ PFPS ✦</span>
-    </div>
-  </div>
-</div>
 
 <main>
   <section id="shop" class="section">
@@ -75,7 +83,7 @@
     <div>
       <small class="eyebrow">THE REBELY STANDARD</small>
       <h2>YOUR STYLE.<br><em>YOUR RULES.</em></h2>
-      <p>Rebely Store is a creator-first digital shelf for anime editors. Browse previews, choose your assets and download your XML, Nova AEP or ZIP project files securely after payment verification.</p>
+      <p>Rebely Store is a creator-first digital shelf for anime editors. Browse previews, pay via UPI or QR scanner, and unlock your XML, Nova AEP or ZIP project files instantly after owner approval.</p>
     </div>
   </section>
 
@@ -84,7 +92,7 @@
     <h2>QUICK <em>FAQ.</em></h2>
     <details>
       <summary>How will I receive my XML, AEP or ZIP project files?</summary>
-      <p>Save your Order Reference after checkout. Once the store owner verifies your UPI payment and marks your order Paid/Delivered, tap <strong>Downloads</strong> at the top of the store and enter your Order Reference + Contact to download your files.</p>
+      <p>Keep the payment window open (or tap <strong>Downloads</strong> anytime). As soon as the store owner accepts your UPI payment, your direct <strong>.zip / .xml / .aep</strong> download buttons appear automatically!</p>
     </details>
     <details>
       <summary>How do I pay or add funds?</summary>
@@ -92,7 +100,7 @@
     </details>
     <details>
       <summary>Is payment verified automatically?</summary>
-      <p>No. UPI opens your payment app, and the owner verifies the payment independently before approving fund requests or unlocking private download links.</p>
+      <p>No. UPI opens your payment app, and the owner verifies the payment independently before accepting the order and unlocking private download links.</p>
     </details>
   </section>
 </main>
@@ -117,7 +125,7 @@
     <label>Your name<input id="customerName" placeholder="Name"></label>
     <label>Contact (Instagram / Discord / WhatsApp / Email)<input id="customerContact" placeholder="@yourhandle"></label>
     <p id="checkoutTotal" class="total"></p>
-    <p class="muted">Remember the exact contact you enter above — you'll need it along with your Order Reference to unlock your project files after payment.</p>
+    <p class="muted">Remember the exact contact you enter above — you'll need it along with your Order Reference to re-download your project files later.</p>
     <button id="placeOrder" class="button wide" type="button">Create order request</button>
     <p id="orderFeedback" class="muted"></p>
   </div>
@@ -126,23 +134,35 @@
 <div id="orderModal" class="modal">
   <div class="modal-card center">
     <button class="close" data-close="orderModal" type="button">✕</button>
-    <div class="success">✓</div>
-    <small class="eyebrow">ORDER REQUEST CREATED</small>
-    <h2>PAY &amp; <em>UNLOCK.</em></h2>
+    <div id="orderModalIcon" class="success">✓</div>
+    <small id="orderModalEyebrow" class="eyebrow">ORDER REQUEST CREATED</small>
+    <h2 id="orderModalTitle">PAY &amp; <em>UNLOCK.</em></h2>
     <p class="muted" style="margin:4px 0">Your reference:</p>
     <strong id="orderReference" class="reference"></strong>
-    <div id="orderUpiBox" class="upi-box">
-      <small class="eyebrow">SCAN QR OR PAY VIA UPI</small>
-      <img id="orderQrImage" class="upi-qr" alt="UPI QR Scanner" hidden>
-      <div class="upi-id-row">
-        <span id="orderUpiId" class="upi-id-chip">UPI not configured</span>
-        <button id="copyOrderUpi" class="outline tiny" type="button">Copy UPI</button>
+
+    <!-- Pending payment view -->
+    <div id="orderPendingSection">
+      <div id="orderUpiBox" class="upi-box">
+        <small class="eyebrow">SCAN QR OR PAY VIA UPI</small>
+        <img id="orderQrImage" class="upi-qr" alt="UPI QR Scanner" hidden>
+        <p id="orderQrFallback" class="muted" style="margin:6px 0" hidden>Owner has not configured UPI ID or QR scanner yet.</p>
+        <div class="upi-id-row">
+          <span id="orderUpiId" class="upi-id-chip">UPI not set in Admin Panel</span>
+          <button id="copyOrderUpi" class="outline tiny" type="button">Copy UPI</button>
+        </div>
+        <p id="orderPayAmount" class="muted" style="margin:6px 0 0"></p>
       </div>
-      <p id="orderPayAmount" class="muted" style="margin:6px 0 0"></p>
+      <p id="orderLiveStatus" class="helper-text" style="margin:4px 0 10px">⏳ Waiting for owner approval — your download links will unlock here automatically once accepted.</p>
+      <button id="payUpi" class="button wide" type="button">Open UPI app ↗</button>
+      <button id="checkOrderNow" class="outline wide" type="button">Check payment status now</button>
+      <button id="copyReference" class="outline wide" type="button">Copy order reference</button>
     </div>
-    <button id="payUpi" class="button wide" type="button">Open UPI app ↗</button>
-    <button id="copyReference" class="outline wide" type="button">Copy order reference</button>
-    <button id="openDownloadsFromOrder" class="outline wide" type="button">Check order / Downloads</button>
+
+    <!-- Auto-unlocked direct download view -->
+    <div id="orderUnlockedSection" hidden>
+      <div id="orderDirectDownloads" style="margin:12px 0;text-align:left"></div>
+      <button id="copyReferenceUnlocked" class="outline wide" type="button">Copy order reference</button>
+    </div>
   </div>
 </div>
 
@@ -155,7 +175,7 @@
 
     <div class="amt-chips" id="fundAmtChips">
       <button type="button" data-amt="50">₹50</button>
-      <button type="button" data-amt="100">₹100</button>
+      <button type="button" data-amt="100" class="active">₹100</button>
       <button type="button" data-amt="200">₹200</button>
       <button type="button" data-amt="500">₹500</button>
     </div>
@@ -167,7 +187,7 @@
     <div class="upi-box">
       <small class="eyebrow">SCAN QR OR PAY VIA UPI</small>
       <img id="fundsQrImage" class="upi-qr" alt="UPI QR Scanner" hidden>
-      <p id="fundsQrFallback" class="muted" style="margin:6px 0">Owner has not set a UPI ID or QR image yet.</p>
+      <p id="fundsQrFallback" class="muted" style="margin:8px 0">Owner has not set a UPI ID or QR image yet. Add it in Admin Panel → Store Settings.</p>
       <div class="upi-id-row">
         <span id="fundsUpiId" class="upi-id-chip">Not set</span>
         <button id="copyFundsUpi" class="outline tiny" type="button">Copy UPI</button>
@@ -213,7 +233,7 @@
   </div>
 </div>
 
-<!-- Floating BGM Music Player -->
+<!-- Floating Glass BGM Music Player -->
 <div id="bgmPlayer" class="bgm-player" hidden>
   <button id="bgmToggle" class="bgm-toggle" type="button" aria-label="Play or pause background music">▶</button>
   <div class="bgm-info">
@@ -221,7 +241,7 @@
     <span id="bgmStatus" class="bgm-status">Tap to play</span>
   </div>
   <div class="eq" aria-hidden="true"><span></span><span></span><span></span></div>
-  <audio id="bgmAudio" loop preload="none"></audio>
+  <audio id="bgmAudio" loop preload="metadata"></audio>
 </div>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>

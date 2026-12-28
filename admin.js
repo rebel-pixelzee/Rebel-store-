@@ -47,7 +47,7 @@ function toast(value) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => {
     $("toast").style.display = "none";
-  }, 3200);
+  }, 3400);
 }
 
 function escapeHtml(value) {
@@ -221,7 +221,6 @@ async function loadOrders() {
     .order("created_at", { ascending: false });
 
   if (error) {
-    // Fallback if order_items doesn't have download_links columns yet
     if (/download_links|column/i.test(error.message || "")) {
       const fb = await supabase
         .from("orders")
@@ -256,7 +255,12 @@ async function loadOrders() {
       }))
     );
 
+    const isPending = order.status === "pending";
     const canHaveLinks = order.status === "paid" || order.status === "delivered";
+
+    const acceptBtn = isPending
+      ? `<button class="button accept-btn wide" data-accept-order="${escapeHtml(order.id)}" type="button" style="margin-top:10px">✓ Accept Payment &amp; Send ZIP/XML/AEP Files</button>`
+      : "";
 
     const linksBox = canHaveLinks ? `
       <div class="dl-box">
@@ -280,7 +284,7 @@ async function loadOrders() {
                 </div>
               `;
             }).join("")
-          : `<p class="order-meta" style="margin:6px 0 0">No download links yet. Click <strong>Generate links</strong> if ordered products have XML/AEP/ZIP files attached.</p>`
+          : `<p class="order-meta" style="margin:6px 0 0">No project files linked yet. Attach .zip/.xml/.aep to the product, then tap <strong>Generate links</strong>.</p>`
         }
       </div>
     ` : "";
@@ -307,6 +311,7 @@ async function loadOrders() {
             <option value="cancelled" ${order.status === "cancelled" ? "selected" : ""}>Cancelled</option>
           </select>
         </div>
+        ${acceptBtn}
         ${linksBox}
       </article>
     `;
@@ -321,7 +326,7 @@ async function loadSettings() {
     .maybeSingle();
 
   if (error) {
-    msg("settingsMessage", "Run the updated supabase.sql in Supabase SQL Editor to enable UPI/QR, BGM & News settings.");
+    msg("settingsMessage", "Run the full supabase.sql in Supabase SQL Editor first to enable UPI/QR, BGM & News settings.");
     return;
   }
 
@@ -526,6 +531,26 @@ async function clearDownloadLinksForOrder(orderId) {
   if (error) throw error;
 }
 
+async function updateOrderStatus(orderId, newStatus) {
+  const { error } = await supabase
+    .from("orders")
+    .update({ status: newStatus })
+    .eq("id", orderId);
+
+  if (error) throw error;
+
+  if (newStatus === "paid" || newStatus === "delivered") {
+    const count = await generateDownloadLinksForOrder(orderId);
+    toast(count
+      ? `Accepted! Buyer now has direct download access (${count} file${count > 1 ? "s" : ""}).`
+      : `Order marked ${newStatus}. (Attach files to product if needed.)`);
+  } else {
+    await clearDownloadLinksForOrder(orderId);
+    toast(`Status updated to ${newStatus}. Download links revoked.`);
+  }
+  await loadOrders();
+}
+
 /* ---------- Auth ---------- */
 $("loginForm").addEventListener("submit", async event => {
   event.preventDefault();
@@ -566,6 +591,18 @@ $("logoutButton").addEventListener("click", async () => {
   $("loginForm").reset();
   resetForm();
   msg("loginMessage", "Signed out.");
+});
+
+/* ---------- Auto-enable BGM when file selected or URL pasted ---------- */
+$("settingBgmFile").addEventListener("change", () => {
+  if ($("settingBgmFile").files[0]) {
+    $("settingBgmEnabled").checked = true;
+  }
+});
+$("settingBgmUrl").addEventListener("input", () => {
+  if ($("settingBgmUrl").value.trim().startsWith("http")) {
+    $("settingBgmEnabled").checked = true;
+  }
 });
 
 /* ---------- Store Settings (UPI, QR, BGM, News) ---------- */
@@ -627,7 +664,7 @@ $("settingsForm").addEventListener("submit", async event => {
         .from("store-media")
         .upload(path, qrFile, { upsert: false, contentType: qrFile.type });
       if (qrErr) {
-        msg("settingsMessage", "QR upload failed: " + qrErr.message);
+        msg("settingsMessage", "QR upload failed: " + qrErr.message + " (Make sure full supabase.sql was run!)");
         return;
       }
       qr_image_url = supabase.storage.from("store-media").getPublicUrl(path).data.publicUrl;
@@ -651,11 +688,12 @@ $("settingsForm").addEventListener("submit", async event => {
         .from("store-media")
         .upload(path, bgmFile, { upsert: false, contentType: bgmFile.type || "audio/mpeg" });
       if (bgmErr) {
-        msg("settingsMessage", "BGM upload failed: " + bgmErr.message);
+        msg("settingsMessage", "BGM upload failed: " + bgmErr.message + " (Make sure full supabase.sql was run!)");
         return;
       }
       bgm_url = supabase.storage.from("store-media").getPublicUrl(path).data.publicUrl;
       $("settingBgmFile").value = "";
+      $("settingBgmEnabled").checked = true;
     }
 
     const payload = {
@@ -665,7 +703,7 @@ $("settingsForm").addEventListener("submit", async event => {
       qr_image_url,
       bgm_url,
       bgm_title: $("settingBgmTitle").value.trim() || "Rebely BGM",
-      bgm_enabled: $("settingBgmEnabled").checked,
+      bgm_enabled: $("settingBgmEnabled").checked && Boolean(bgm_url),
       news_text: $("settingNewsText").value.trim(),
       news_enabled: $("settingNewsEnabled").checked,
       updated_at: new Date().toISOString()
@@ -681,7 +719,7 @@ $("settingsForm").addEventListener("submit", async event => {
     }
 
     toast("Store settings saved!");
-    msg("settingsMessage", "Saved! Refresh the public store to see your new UPI/QR, BGM & News ticker.");
+    msg("settingsMessage", "Saved! Open or refresh the store to see your live UPI/QR, BGM song & top news headline.");
     await loadSettings();
   } catch (error) {
     msg("settingsMessage", error.message || "Could not save settings.");
@@ -805,7 +843,7 @@ $("adminProducts").addEventListener("click", async event => {
     renderPendingFiles();
     msg("productMessage", "");
     await loadProductFiles(product.id);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    $("productsSection").scrollIntoView({ behavior: "smooth" });
   }
 
   if (deleteButton) {
@@ -977,28 +1015,7 @@ $("adminOrders").addEventListener("change", async event => {
   select.disabled = true;
 
   try {
-    const { error } = await supabase
-      .from("orders")
-      .update({ status: newStatus })
-      .eq("id", orderId);
-
-    if (error) {
-      toast(error.message);
-      await loadOrders();
-      return;
-    }
-
-    if (newStatus === "paid" || newStatus === "delivered") {
-      const count = await generateDownloadLinksForOrder(orderId);
-      toast(count
-        ? `Status updated to ${newStatus}. Generated ${count} download link(s)!`
-        : `Status updated to ${newStatus}.`);
-    } else {
-      await clearDownloadLinksForOrder(orderId);
-      toast(`Status updated to ${newStatus}. Download links revoked.`);
-    }
-
-    await loadOrders();
+    await updateOrderStatus(orderId, newStatus);
   } catch (error) {
     toast("Order update error: " + (error.message || error));
     await loadOrders();
@@ -1008,6 +1025,20 @@ $("adminOrders").addEventListener("change", async event => {
 });
 
 $("adminOrders").addEventListener("click", async event => {
+  const acceptBtn = event.target.closest("[data-accept-order]");
+  if (acceptBtn) {
+    const orderId = acceptBtn.dataset.acceptOrder;
+    acceptBtn.disabled = true;
+    acceptBtn.textContent = "Accepting & generating links...";
+    try {
+      await updateOrderStatus(orderId, "paid");
+    } catch (error) {
+      toast("Could not accept order: " + (error.message || error));
+      await loadOrders();
+    }
+    return;
+  }
+
   const refreshBtn = event.target.closest("[data-refresh-links]");
   if (refreshBtn) {
     const orderId = refreshBtn.dataset.refreshLinks;

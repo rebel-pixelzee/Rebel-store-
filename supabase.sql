@@ -184,6 +184,8 @@ create policy "Admins update order items" on public.order_items
 for update to authenticated using (public.is_admin()) with check (public.is_admin());
 
 -- Site settings policies (public read, admin write)
+grant select on public.site_settings to anon, authenticated;
+grant insert, update, delete on public.site_settings to authenticated;
 drop policy if exists "Public read site settings" on public.site_settings;
 create policy "Public read site settings" on public.site_settings
 for select to anon, authenticated using (true);
@@ -193,6 +195,7 @@ create policy "Admins manage site settings" on public.site_settings
 for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
 -- Fund requests policies (admins only read/update/delete; public inserts via RPC)
+grant select, update, delete on public.fund_requests to authenticated;
 drop policy if exists "Admins manage fund requests" on public.fund_requests;
 create policy "Admins manage fund requests" on public.fund_requests
 for all to authenticated using (public.is_admin()) with check (public.is_admin());
