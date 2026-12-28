@@ -1,84 +1,49 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#090611">
-  <meta name="description" content="Rebely Store — anime-inspired PFPs, CC packs, shake presets and editing assets.">
-  <title>Rebely store 😺 — Anime Editing Market</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090510"><title>Rebely Store 😺</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
-  <header class="topbar">
-    <a class="brand" href="#"><span class="brand-mark">R</span><span>REBELY<span class="brand-light"> STORE 😺</span></span></a>
-    <nav class="desktop-nav"><a href="#shop">Shop</a><a href="#about">About</a><a href="#faq">FAQ</a></nav>
-    <button class="cart-button" id="cartOpen" aria-label="Open cart">Bag <span id="cartCount">0</span></button>
-  </header>
-
-  <main>
-    <section class="hero">
-      <div class="hero-copy">
-        <div class="eyebrow"><span class="pulse"></span> THE EDITOR'S DROP · DIGITAL GOODS</div>
-        <h1>MAKE YOUR<br><span>EDIT</span> HIT DIFFERENT.</h1>
-        <p class="hero-text">Anime-inspired assets for creators who refuse to blend in. Find your next PFP, colour grade or shake pack.</p>
-        <div class="hero-actions"><a class="button button-primary" href="#shop">Explore the store <span>↗</span></a><a class="text-link" href="#about">What's Rebely? <span>→</span></a></div>
-        <div class="hero-stats"><div><strong>04</strong><small>ASSET CATEGORIES</small></div><i></i><div><strong>100%</strong><small>DIGITAL GOODS</small></div><i></i><div><strong>∞</strong><small>CREATIVE ENERGY</small></div></div>
-      </div>
-      <div class="hero-art" aria-label="Abstract anime-inspired neon artwork">
-        <div class="orbit orbit-a"></div><div class="orbit orbit-b"></div>
-        <div class="art-card art-back"><span>REBELY / 001</span><b>CREATE<br>YOUR<br>UNIVERSE</b></div>
-        <div class="art-card art-front"><div class="art-sigil">✦</div><span class="art-caption">DIGITAL ARTIFACTS</span><strong>NO<br>LIMITS.</strong><small>VOL. 01 — THE DROP</small></div>
-        <div class="floating-tag tag-top">✦ CURATED FOR EDITORS</div><div class="floating-tag tag-bottom">EST. 2026 / ONLINE</div>
-      </div>
-    </section>
-
-    <section class="ticker" aria-label="Store categories"><div>PFPS <b>✦</b> COLOUR CORRECTION <b>✦</b> SHAKE PRESETS <b>✦</b> AMV ASSETS <b>✦</b> PFPS <b>✦</b> COLOUR CORRECTION <b>✦</b> SHAKE PRESETS <b>✦</b></div></section>
-
-    <section class="shop-section" id="shop">
-      <div class="section-heading"><div><div class="eyebrow">THE COLLECTION</div><h2>FIND YOUR <span>EDGE.</span></h2></div><p>Small files. Big main-character energy.</p></div>
-      <div class="shop-tools"><div class="filters" id="filters">
-        <button class="filter active" data-filter="all">All items</button><button class="filter" data-filter="pfp">PFP</button><button class="filter" data-filter="cc">CC</button><button class="filter" data-filter="shake">Shake</button><button class="filter" data-filter="amv">AMV packs</button>
-      </div><label class="search-wrap"><span>⌕</span><input id="searchInput" type="search" placeholder="Search assets..."></label></div>
-      <div class="product-grid" id="productGrid"></div>
-      <p class="empty-state" id="emptyState" hidden>No assets found. Try another search.</p>
-    </section>
-
-    <section class="manifesto" id="about"><div class="manifesto-symbol">R<span>✦</span></div><div><div class="eyebrow">THE REBELY STANDARD</div><h2>YOUR STYLE.<br><span>YOUR RULES.</span></h2><p>Rebely Store is a creator-first digital shelf for anime editors. Browse previews, choose your assets and make every frame feel like yours.</p></div><div class="manifesto-note">BUILT FOR THE<br>AFTER-HOURS<br>CREATORS <b>↗</b></div></section>
-
-    <section class="faq-section" id="faq"><div class="eyebrow">GOOD TO KNOW</div><h2>QUICK <span>FAQ.</span></h2><div class="faq-list">
-      <details><summary>How do digital products work?<b>+</b></summary><p>After payment, follow the order instructions shown at checkout. Downloads are not automated in this starter version; the store owner confirms orders and sends the files manually.</p></details>
-      <details><summary>How do I pay with UPI?<b>+</b></summary><p>Add your own UPI ID in <code>script.js</code>. Checkout opens a UPI app with the order amount. Never share your UPI PIN or OTP. A static GitHub Pages site cannot verify payments automatically.</p></details>
-      <details><summary>Can I get a refund?<b>+</b></summary><p>Add your own clear refund and replacement policy before publishing. Digital products may have different rules depending on your location and the product.</p></details>
-    </div></section>
-  </main>
-
-  <footer><a class="brand" href="#"><span class="brand-mark">R</span><span>REBELY<span class="brand-light"> STORE 😺</span></span></a><p>Made for the ones who create after dark.</p><span>© <span id="year"></span> REBELY STORE</span></footer>
-
-  <div class="drawer-backdrop" id="backdrop"></div>
-  <aside class="cart-drawer" id="cartDrawer" aria-label="Shopping cart" aria-hidden="true">
-    <div class="drawer-head"><div><div class="eyebrow">YOUR SELECTION</div><h3>YOUR BAG <span id="drawerCount">(0)</span></h3></div><button class="icon-button" id="cartClose" aria-label="Close cart">✕</button></div>
-    <div class="cart-items" id="cartItems"></div>
-    <div class="cart-bottom"><div class="total-line"><span>Total</span><strong id="cartTotal">₹0</strong></div><button class="button button-primary full" id="checkoutButton">Continue to UPI <span>↗</span></button><p class="tiny-note">UPI payment is not automatically verified. Keep your transaction reference and contact the store owner.</p></div>
-  </aside>
-
-  <div class="modal-backdrop" id="checkoutModal">
-    <section class="checkout-modal" role="dialog" aria-modal="true" aria-labelledby="checkoutTitle">
-      <button class="icon-button modal-close" id="modalClose" aria-label="Close">✕</button>
-      <div class="eyebrow">ONE LAST STEP</div><h3 id="checkoutTitle">COMPLETE YOUR <span>ORDER.</span></h3>
-      <p class="modal-copy">Enter a name and a contact handle so the store owner can match your order.</p>
-      <label class="field-label">Your name<input id="customerName" placeholder="Name" maxlength="50"></label>
-      <label class="field-label">Instagram / Discord / email<input id="customerContact" placeholder="@yourhandle or email" maxlength="100"></label>
-      <div class="order-summary"><span>Order total</span><strong id="modalTotal">₹0</strong></div>
-      <button class="button button-primary full" id="payButton">Open UPI app <span>↗</span></button>
-      <button class="copy-order" id="copyOrder">Copy order details instead</button>
-      <p class="tiny-note">Use only a UPI ID you control. Confirm the payee name in your UPI app before paying.</p>
-    </section>
+<header class="topbar">
+  <a class="brand" href="#"><span class="brand-mark">R✦</span> REBELY STORE 😺</a>
+  <nav><a href="#shop">Shop</a><a href="#about">About</a><a href="#faq">FAQ</a></nav>
+  <button class="outline" id="bagButton">Bag <b id="bagCount">0</b></button>
+</header>
+<section class="hero">
+  <div class="hero-copy"><small>✦ THE EDITOR'S DROP · DIGITAL GOODS</small>
+    <h1>MAKE YOUR<br><em>EDIT</em> HIT<br>DIFFERENT.</h1>
+    <p>Anime-inspired assets for creators who refuse to blend in. Find your next PFP, colour grade or shake pack.</p>
+    <a class="button" href="#shop">Explore the store ↗</a>
   </div>
-  <div class="toast" id="toast" role="status"></div>
-  <script src="script.js"></script>
-</body>
-</html>
+  <div class="hero-art"><span class="orbit"></span><div class="poster"><small>REBELY / 001</small><strong>NO<br>LIMITS.</strong><span>DIGITAL ARTIFACTS</span></div></div>
+</section>
+<div class="ticker">COLOUR CORRECTIONS ✦ SHAKE PRESETS ✦ AMV ASSETS ✦ PFPS ✦ DIGITAL DROPS ✦</div>
+<main>
+<section id="shop" class="section">
+  <small class="eyebrow">THE COLLECTION</small><h2>FIND YOUR <em>EDGE.</em></h2>
+  <div class="shop-tools"><div id="filters" class="filters">
+    <button class="active" data-cat="all">All items</button><button data-cat="pfp">PFP</button><button data-cat="cc">CC</button><button data-cat="shake">Shake</button><button data-cat="amv">AMV packs</button><button data-cat="effects">Effects</button>
+  </div><input id="search" placeholder="⌕ Search assets..."></div>
+  <p id="storeMessage" class="muted"></p><div id="products" class="product-grid"></div>
+</section>
+<section id="about" class="about section"><div class="big-r">R✦</div><div><small class="eyebrow">THE REBELY STANDARD</small><h2>YOUR STYLE.<br><em>YOUR RULES.</em></h2><p>Rebely Store is a creator-first digital shelf for anime editors. Browse previews, choose your assets and make every frame feel like yours.</p></div></section>
+<section id="faq" class="section"><small class="eyebrow">GOOD TO KNOW</small><h2>QUICK <em>FAQ.</em></h2>
+<details><summary>How will I receive my files?</summary><p>After payment verification, the store owner will contact you using the details entered at checkout and deliver your files.</p></details>
+<details><summary>Is payment verified automatically?</summary><p>No. UPI opens your payment app, but the owner must verify the payment independently before marking an order paid.</p></details>
+<details><summary>What if I need help?</summary><p>Use the contact details shown by the store owner after placing your order.</p></details></section>
+</main>
+<footer>REBELY STORE 😺 · MADE FOR CREATORS AFTER DARK.</footer>
+
+<div id="shade" class="shade"></div><aside id="cartDrawer" class="drawer">
+  <button class="close" id="closeBag">✕</button><h2>YOUR BAG</h2><div id="cartLines"></div><h3 id="cartTotal">₹0</h3><button id="checkoutButton" class="button wide">Continue to checkout ↗</button>
+</aside>
+<div id="checkoutModal" class="modal"><div class="modal-card"><button class="close" data-close="checkoutModal">✕</button><small class="eyebrow">CHECKOUT</small><h2>ALMOST <em>YOURS.</em></h2>
+<label>Your name<input id="customerName" placeholder="Name"></label><label>Contact (Instagram / Discord / email)<input id="customerContact" placeholder="@yourhandle"></label>
+<p id="checkoutTotal" class="total"></p><p class="muted">After creating your order request, use the UPI button. Your order remains pending until the store owner verifies payment.</p>
+<button id="placeOrder" class="button wide">Create order request</button><p id="orderFeedback" class="muted"></p></div></div>
+<div id="orderModal" class="modal"><div class="modal-card center"><button class="close" data-close="orderModal">✕</button><div class="success">✓</div><small class="eyebrow">ORDER REQUEST CREATED</small><h2>THANK YOU!</h2><p>Your reference:</p><strong id="orderReference" class="reference"></strong><p class="muted">Save this reference. Your order is pending manual payment verification.</p><button id="payUpi" class="button wide">Open UPI app ↗</button><button id="copyReference" class="outline wide">Copy order reference</button></div></div>
+<div id="toast" class="toast"></div>
+<script type="module" src="app.js"></script>
+</body></html>
