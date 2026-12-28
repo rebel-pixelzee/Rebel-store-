@@ -16,22 +16,17 @@
     <section id="loginPanel" class="login-card">
       <small class="eyebrow">PRIVATE ACCESS</small>
       <h1>ADMIN <em>LOGIN.</em></h1>
-      <p class="muted">Sign in with the mobile number registered to your authorized admin account.</p>
-      <form id="phoneLoginForm">
-        <label>Mobile number
-          <input id="phone" type="tel" inputmode="tel" autocomplete="tel"
-            placeholder="+919876543210" maxlength="16" required>
+      <p class="muted">Sign in with your Rebely admin username and password.</p>
+      <form id="loginForm">
+        <label>Username
+          <input id="username" type="text" autocomplete="username"
+            placeholder="Enter username" required>
         </label>
-        <p class="muted">Include country code (India: +91). A one-time SMS code will be sent.</p>
-        <button id="sendOtpButton" class="button wide" type="submit">Send SMS code</button>
-      </form>
-      <form id="verifyOtpForm" hidden>
-        <label>SMS verification code
-          <input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code"
-            placeholder="Enter SMS code" maxlength="10" pattern="[0-9]{6,10}" required>
+        <label>Password
+          <input id="password" type="password" autocomplete="current-password"
+            placeholder="Enter password" required>
         </label>
-        <button id="verifyOtpButton" class="button wide" type="submit">Verify and sign in</button>
-        <button id="resendOtpButton" class="outline wide" type="button" disabled>Resend code (60s)</button>
+        <button id="loginButton" class="button wide" type="submit">Sign in securely</button>
       </form>
       <p id="loginMessage" class="muted" role="status" aria-live="polite"></p>
     </section>

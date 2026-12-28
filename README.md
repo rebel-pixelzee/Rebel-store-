@@ -87,3 +87,9 @@ Required Supabase setup before it works:
 5. Enter that same phone number on `/admin.html`, request the SMS code, and verify it.
 
 The app uses `shouldCreateUser: false`: arbitrary phone numbers cannot self-register through the admin page. The database `is_admin()` check and RLS policies still control dashboard access. Do not make every authenticated user an admin.
+
+
+## Admin username/password login
+The admin screen accepts username `itzrebel` as an alias for the existing Supabase Auth account `gwrebel07@gmail.com`. The password is validated by Supabase Auth and is deliberately not embedded in public JavaScript. In Supabase Authentication → Users, set/reset the password for that email account to the password you choose, then use username `itzrebel` on the admin page. The account must still have `role = 'admin'` in `public.profiles`; the server-side `is_admin()` check remains enabled. If a different email is the intended admin account, change `ADMIN_AUTH_EMAIL` in `admin.js` to that exact Auth email.
+
+Do not store a plaintext password in `admin.js`, HTML, or GitHub: anyone can view those files. Because the password was pasted into a chat, it is safer to choose a new password in Supabase before using the live site.
